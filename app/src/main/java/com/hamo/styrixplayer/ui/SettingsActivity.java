@@ -205,8 +205,19 @@ public class SettingsActivity extends BaseActivity {
         addSection("Backup");
         View backRow = inflateRow("Back up",
                 "Saves your playlists, liked songs, lyrics, settings and YouTube login to a file. Keep the file private.");
-        backRow.setOnClickListener(v -> backupSaver.launch("StyrixPlayer-backup-"
-                + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".zip"));
+        backRow.setOnClickListener(v -> {
+            if (!com.hamo.styrixplayer.yt.YtAuth.isSignedIn(this)) { startBackup(true); return; }
+            String who = com.hamo.styrixplayer.yt.YtAuth.accountName(this);
+            new ThemedDialogBuilder(this)
+                    .setTitle("Your YouTube login is in this backup")
+                    .setMessage(I18n.t("You are signed in to YouTube") + (who.isEmpty() ? "" : " (" + who + ")")
+                            + ". " + I18n.t("The backup file will contain your login: anyone who has the file can use your YouTube account. Keep it private. Do not share it or put it anywhere public.")
+                            + "\n\n" + I18n.t("You can also leave the login out and sign in again after restoring."))
+                    .setPositiveButton("Include login", (d, w) -> startBackup(true))
+                    .setNeutralButton("Leave login out", (d, w) -> startBackup(false))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
         View restoreRow = inflateRow("Restore", "Put a backup file back. Replaces what is in the app now.");
         restoreRow.setOnClickListener(v -> new ThemedDialogBuilder(this)
                 .setTitle("Restore backup?")
@@ -234,13 +245,22 @@ public class SettingsActivity extends BaseActivity {
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
                     uri -> { if (uri != null) runRestore(uri); });
 
+    private boolean backupWithLogin = true;
+
+    private void startBackup(boolean withLogin) {
+        backupWithLogin = withLogin;
+        backupSaver.launch("StyrixPlayer-backup-"
+                + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".zip");
+    }
+
     private void runBackup(android.net.Uri uri) {
+        final boolean withLogin = backupWithLogin;
         final android.content.Context app = getApplicationContext();
         android.widget.Toast.makeText(this, I18n.t("Saving backup…"), android.widget.Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String err = null;
             try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
-                com.hamo.styrixplayer.data.Backup.write(app, o);
+                com.hamo.styrixplayer.data.Backup.write(app, o, withLogin);
             } catch (Exception e) {
                 err = String.valueOf(e.getMessage());
             }

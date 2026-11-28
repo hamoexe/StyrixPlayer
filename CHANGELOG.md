@@ -4,7 +4,7 @@ Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
 ## 1.24.5
-- New: Settings > Backup. "Back up" saves your playlists, liked songs, lyrics you saved, per-song settings, app settings, your own cover photos and the YouTube login to one .zip file. "Restore" puts it back, then restarts the app. The file holds your YouTube login, so keep it private.
+- New: Settings > Backup. "Back up" saves your playlists, liked songs, lyrics you saved, per-song settings, app settings, your own cover photos and the YouTube login to one .zip file. "Restore" puts it back, then restarts the app. The file holds your YouTube login, so keep it private. When you are signed in to YouTube, a warning dialog says so before saving and lets you include the login or leave it out.
 
 ## 1.24.4
 - New: press the download button again while a song is downloading to cancel it. The button shows a cross inside the progress ring, the media notification's download button turns into "Cancel download", and the download's own notification has a Cancel button. A cancelled download leaves no half file behind.

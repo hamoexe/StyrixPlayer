@@ -5,6 +5,12 @@ final class I18nData {
     private I18nData() {}
 
     static final String[][] ROWS = {
+        {"Your YouTube login is in this backup", "تسجيل دخول يوتيوب موجود في هذه النسخة", "چوونەژوورەوەی یوتیوبت لەم پاشەکەوتەدایە", "YouTube girişin bu yedekte"},
+        {"You are signed in to YouTube", "أنت مسجّل الدخول إلى يوتيوب", "تۆ چوویتە ژوورەوە بۆ یوتیوب", "YouTube'da oturum açtın"},
+        {"The backup file will contain your login: anyone who has the file can use your YouTube account. Keep it private. Do not share it or put it anywhere public.", "سيحتوي ملف النسخة الاحتياطية على تسجيل دخولك: أي شخص يملك الملف يمكنه استخدام حسابك على يوتيوب. أبقِه خاصاً ولا تشاركه ولا تضعه في مكان عام.", "فایلی پاشەکەوتەکە چوونەژوورەوەکەتی تێدایە: هەر کەسێک فایلەکەی هەبێت دەتوانێت هەژماری یوتیوبەکەت بەکاربهێنێت. بیپارێزە و هاوبەشی مەکە و لە شوێنی گشتیدا دایمەنێ.", "Yedek dosyası girişini içerecek: dosyaya sahip olan herkes YouTube hesabını kullanabilir. Gizli tut. Paylaşma ve herkese açık bir yere koyma."},
+        {"You can also leave the login out and sign in again after restoring.", "يمكنك أيضاً استبعاد تسجيل الدخول وتسجيل الدخول من جديد بعد الاستعادة.", "دەتوانیت چوونەژوورەوەکە لابدەیت و دوای گەڕاندنەوە دووبارە بچیتە ژوورەوە.", "Girişi dışarıda bırakıp geri yüklemeden sonra yeniden de giriş yapabilirsin."},
+        {"Include login", "تضمين تسجيل الدخول", "چوونەژوورەوە لەگەڵ بێت", "Girişi dahil et"},
+        {"Leave login out", "استبعاد تسجيل الدخول", "چوونەژوورەوە لابدە", "Girişi dışarıda bırak"},
         {"Backup", "نسخ احتياطي", "پاشەکەوت", "Yedekleme"},
         {"Back up", "نسخ احتياطي", "پاشەکەوتکردن", "Yedekle"},
         {"Saves your playlists, liked songs, lyrics, settings and YouTube login to a file. Keep the file private.", "يحفظ قوائم التشغيل والأغاني المفضلة والكلمات والإعدادات وتسجيل دخول يوتيوب في ملف. أبقِ الملف خاصاً.", "لیستی لێدان، گۆرانیی دڵخواز، وشەی گۆرانی، ڕێکخستنەکان و چوونەژوورەوەی یوتیوب لە فایلێکدا پاشەکەوت دەکات. فایلەکە بپارێزە.", "Çalma listelerini, beğenilen şarkıları, sözleri, ayarları ve YouTube girişini bir dosyaya kaydeder. Dosyayı gizli tut."},

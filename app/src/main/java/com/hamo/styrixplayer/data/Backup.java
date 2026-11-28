@@ -60,6 +60,11 @@ public final class Backup {
     // ------------------------------------------------------------------ write
 
     public static void write(Context c, OutputStream os) throws Exception {
+        write(c, os, true);
+    }
+
+    /** {@code includeLogin} false leaves the YouTube sign-in out of the file. */
+    public static void write(Context c, OutputStream os, boolean includeLogin) throws Exception {
         ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(os));
         z.putNextEntry(new ZipEntry("backup.json"));
         JsonWriter w = new JsonWriter(new OutputStreamWriter(z, "UTF-8"));
@@ -69,6 +74,8 @@ public final class Backup {
         w.name("version").value(AppInfo.VERSION_NAME);
         w.name("created").value(System.currentTimeMillis());
         w.name("filesDir").value(c.getFilesDir().getAbsolutePath());
+        String session = includeLogin ? com.hamo.styrixplayer.yt.YtAuth.cookies(c) : null;   // the sign-in lives in its own file
+        w.name("ytSession").value(session == null ? "" : session);
 
         w.name("prefs").beginObject();
         for (String n : PREFS) {
@@ -209,6 +216,11 @@ public final class Backup {
                     break;
                 case "version": res.fromVersion = r.nextString(); break;
                 case "filesDir": oldFiles = r.nextString(); break;
+                case "ytSession": {
+                    String ck = r.nextString();
+                    if (!ck.isEmpty()) com.hamo.styrixplayer.yt.YtAuth.save(c, ck);
+                    break;
+                }
                 case "prefs": readPrefs(c, r, oldFiles, newFiles, res); break;
                 case "tables": readTables(c, r, oldFiles, newFiles, res); break;
                 default: r.skipValue();
