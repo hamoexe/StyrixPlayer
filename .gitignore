@@ -14,3 +14,7 @@ local.properties
 .idea/
 
 PROJECT_INFO.md
+*.jks
+*.keystore
+*.b64
+keystore.properties
