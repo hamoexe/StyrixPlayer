@@ -445,6 +445,16 @@ public final class Updater {
         return true;
     }
 
+    /** The screen may be gone by the time a delayed dismiss runs (the installer opens, the app restarts). */
+    private static void safeDismiss(Activity a, android.app.Dialog dlg) {
+        if (a.isFinishing() || a.isDestroyed() || !dlg.isShowing()) return;
+        try {
+            dlg.dismiss();
+        } catch (IllegalArgumentException ignored) {
+            // window already detached
+        }
+    }
+
     /** Follows the download and fills the bar. The install itself is started by the receiver in {@link #download}. */
     private static void watchProgress(Activity a, long id,
                                       com.google.android.material.bottomsheet.BottomSheetDialog dlg,
@@ -468,7 +478,7 @@ public final class Updater {
                     bar.setProgress(100);
                     status.setText("Installing\u2026");
                     go.setText("Installing\u2026");
-                    MAIN.postDelayed(dlg::dismiss, 1500);
+                    MAIN.postDelayed(() -> safeDismiss(a, dlg), 1500);
                     return;
                 }
                 if (st == DownloadManager.STATUS_FAILED) {

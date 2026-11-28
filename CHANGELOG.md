@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.25.1
+- Fixed: a crash ("View not attached to window manager") after the update dialog finished downloading, when the screen was already gone.
+
 ## 1.25.0
 - Changed: StyrixPlayer now has its own app id, `hamo.styrix.player`, and is signed with a new key. It installs next to the old app instead of over it. To bring everything across: in the old app open Settings > Backup > Back up (1.24.5 or newer), install this version, then Settings > Backup > Restore and pick the file. Your playlists, liked songs, lyrics, settings and YouTube login come with you. Then you can remove the old app.
 - Changed: releases are now built, signed and published automatically on GitHub.
