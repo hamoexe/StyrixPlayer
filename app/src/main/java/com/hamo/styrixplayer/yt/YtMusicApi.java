@@ -37,6 +37,7 @@ public final class YtMusicApi {
 
     private static final String BASE = "https://music.youtube.com/youtubei/v1/";
     private static final String SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+    private static final String VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
     private static final int MAX_PAGES = 60;
     private static final int STATION_PAGES = 4;
     private static final String RADIO_PREFIX = "radio:";
@@ -71,10 +72,33 @@ public final class YtMusicApi {
     }
 
     public static List<YtItem> search(Context c, String query) throws IOException {
+        // The songs filter hides every music video, lyric video and live clip, so a lot of
+        // things that are on YouTube never showed up. Ask for videos too, in parallel.
+        final List<YtItem>[] vids = new List[]{null};
+        Thread vt = new Thread(() -> {
+            try {
+                vids[0] = filtered(c, query, VIDEOS_FILTER);
+            } catch (Exception ignored) {
+                // videos are a bonus; songs alone are fine
+            }
+        }, "yt-search-videos");
+        vt.start();
+        List<YtItem> songs = filtered(c, query, SONGS_FILTER);
+        try {
+            vt.join(12000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        List<YtItem> videos = vids[0];
+        if (videos == null || videos.isEmpty()) return songs;
+        return rank(query, mergeVideos(songs, videos));
+    }
+
+    private static List<YtItem> filtered(Context c, String query, String params) throws IOException {
         try {
             JSONObject body = baseBody();
             body.put("query", query);
-            body.put("params", SONGS_FILTER);
+            body.put("params", params);
             JSONObject res = post(c, "search", body, null);
             List<YtItem> songs = new ArrayList<>();
             for (YtItem i : parseAll(res)) if (i.isSong()) songs.add(i);
@@ -82,6 +106,99 @@ public final class YtMusicApi {
         } catch (JSONException e) {
             throw new IOException(e);
         }
+    }
+
+    // ---------- videos in search ----------
+
+    private static final Pattern NOISE = Pattern.compile(
+            "\\s*[\\(\\[\\{][^\\)\\]\\}]*?\\b(official|lyric|lyrics|video|audio|visuali[sz]er|music video|mv|hd|4k|"
+                    + "hq|remaster|clip|explicit|full song|video oficial|letra)\\b[^\\)\\]\\}]*?[\\)\\]\\}]",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern TAIL = Pattern.compile(
+            "\\s*[-|:]?\\s*(official\\s+)?(music\\s+)?(lyric\\s+|lyrics\\s+)?(video|audio|visuali[sz]er)\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    private static String norm(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
+    private static String cleanArtist(String a) {
+        if (a == null) return "";
+        String r = a.replaceAll("(?i)\\s*-\\s*topic$", "").replaceAll("(?i)vevo$", "").trim();
+        return r;
+    }
+
+    /** "Artist - Title (Official Lyric Video)" from a video channel -> {title, artist}. */
+    private static String[] cleanVideo(String title, String artist) {
+        String t = title;
+        for (int i = 0; i < 3; i++) {
+            String n = NOISE.matcher(t).replaceAll("");
+            n = TAIL.matcher(n).replaceAll("").trim();
+            if (n.equals(t)) break;
+            t = n;
+        }
+        if (t.isEmpty()) t = title;
+        String a = cleanArtist(artist);
+        int dash = t.indexOf(" - ");
+        if (dash > 0) {
+            String left = t.substring(0, dash).trim(), right = t.substring(dash + 3).trim();
+            String na = norm(a), nl = norm(left), nr = norm(right);
+            boolean leftIsArtist = !na.isEmpty() && !nl.isEmpty() && (na.contains(nl) || nl.contains(na));
+            boolean rightIsArtist = !na.isEmpty() && !nr.isEmpty() && (na.contains(nr) || nr.contains(na));
+            if (leftIsArtist && !right.isEmpty()) {
+                t = right;
+            } else if (rightIsArtist && !left.isEmpty()) {
+                t = left;
+            } else if (!left.isEmpty() && !right.isEmpty()) {
+                // a lyrics channel: the convention is "Artist - Title"
+                a = left;
+                t = right;
+            }
+        }
+        return new String[]{t, a};
+    }
+
+    /** Adds the videos behind the songs, cleaned up, without repeating a song that is already there. */
+    private static List<YtItem> mergeVideos(List<YtItem> songs, List<YtItem> videos) {
+        Set<String> seen = new HashSet<>();
+        for (YtItem s : songs) {
+            seen.add(s.track.videoId);
+            seen.add(norm(s.track.title) + "|" + norm(firstArtist(s.track.artist)));
+        }
+        List<YtItem> out = new ArrayList<>(songs);
+        for (YtItem v : videos) {
+            YtTrack t = v.track;
+            // mixes, live streams and hour-long uploads are not songs
+            if (t.durationMs <= 0 || t.durationMs > 12 * 60 * 1000L) continue;
+            String[] c = cleanVideo(t.title, t.artist);
+            String key = norm(c[0]) + "|" + norm(firstArtist(c[1]));
+            if (seen.contains(t.videoId) || !seen.add(key)) continue;
+            seen.add(t.videoId);
+            out.add(YtItem.song(new YtTrack(t.videoId, c[0], c[1], t.album, t.durationMs, t.thumbUrl)));
+        }
+        return out;
+    }
+
+    private static String firstArtist(String a) {
+        if (a == null) return "";
+        int i = a.indexOf(',');
+        return i > 0 ? a.substring(0, i) : a;
+    }
+
+    /** Best matches first (every word of the search found in title + artist); ties keep YouTube's order. */
+    private static List<YtItem> rank(String query, List<YtItem> in) {
+        final String[] words = norm(query).split(" ");
+        if (words.length == 0 || words[0].isEmpty()) return in;
+        final java.util.IdentityHashMap<YtItem, Integer> score = new java.util.IdentityHashMap<>();
+        for (YtItem i : in) {
+            String hay = " " + norm(i.track.title + " " + i.track.artist) + " ";
+            int hit = 0;
+            for (String w : words) if (hay.contains(w)) hit++;
+            score.put(i, hit == words.length ? 1 : 0);
+        }
+        List<YtItem> out = new ArrayList<>(in);
+        java.util.Collections.sort(out, (x, y) -> score.get(y) - score.get(x)); // stable
+        return out;
     }
 
     /**
@@ -645,6 +762,7 @@ public final class YtMusicApi {
                 } else {
                     String t = text.trim();
                     if (!t.isEmpty() && !t.equals("•") && !t.equals("Song") && !t.equals("Video")
+                            && !t.matches("(?i).*\\bviews?$")
                             && firstPlain.isEmpty()) firstPlain = t;
                 }
             }
