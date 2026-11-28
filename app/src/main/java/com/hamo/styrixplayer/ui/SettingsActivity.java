@@ -201,6 +201,20 @@ public class SettingsActivity extends BaseActivity {
                         .setNegativeButton("Cancel", null)
                         .show());
 
+        // ----- Backup -----
+        addSection("Backup");
+        View backRow = inflateRow("Back up",
+                "Saves your playlists, liked songs, lyrics, settings and YouTube login to a file. Keep the file private.");
+        backRow.setOnClickListener(v -> backupSaver.launch("StyrixPlayer-backup-"
+                + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".zip"));
+        View restoreRow = inflateRow("Restore", "Put a backup file back. Replaces what is in the app now.");
+        restoreRow.setOnClickListener(v -> new ThemedDialogBuilder(this)
+                .setTitle("Restore backup?")
+                .setMessage("Your current playlists, liked songs, settings and YouTube login are replaced by the ones in the file. The app restarts afterwards.")
+                .setPositiveButton("Choose file", (d, w) -> backupPicker.launch(new String[]{"*/*"}))
+                .setNegativeButton("Cancel", null)
+                .show());
+
         // ----- About -----
         addSection("Updates");
         addSwitch("Check for updates", "Looks for a new version when the app opens (at most twice a day).",
@@ -211,6 +225,60 @@ public class SettingsActivity extends BaseActivity {
         addSection("About");
         addInfoRow("StyrixPlayer", "Version " + com.hamo.styrixplayer.AppInfo.VERSION_NAME
                 + " (build " + com.hamo.styrixplayer.AppInfo.VERSION_CODE + ")");
+    }
+
+    private final androidx.activity.result.ActivityResultLauncher<String> backupSaver =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.CreateDocument(),
+                    uri -> { if (uri != null) runBackup(uri); });
+    private final androidx.activity.result.ActivityResultLauncher<String[]> backupPicker =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                    uri -> { if (uri != null) runRestore(uri); });
+
+    private void runBackup(android.net.Uri uri) {
+        final android.content.Context app = getApplicationContext();
+        android.widget.Toast.makeText(this, I18n.t("Saving backup…"), android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String err = null;
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
+                com.hamo.styrixplayer.data.Backup.write(app, o);
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final String fail = err;
+            runOnUiThread(() -> android.widget.Toast.makeText(this,
+                    fail == null ? I18n.t("Backup saved") : I18n.t("Backup failed") + ": " + fail,
+                    android.widget.Toast.LENGTH_LONG).show());
+        }).start();
+    }
+
+    private void runRestore(android.net.Uri uri) {
+        final android.content.Context app = getApplicationContext();
+        android.widget.Toast.makeText(this, I18n.t("Restoring…"), android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            com.hamo.styrixplayer.data.Backup.Result res = null;
+            String err = null;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                res = com.hamo.styrixplayer.data.Backup.restore(app, in);
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final com.hamo.styrixplayer.data.Backup.Result ok = res;
+            final String fail = err;
+            runOnUiThread(() -> {
+                if (ok == null) {
+                    android.widget.Toast.makeText(this, I18n.t("Restore failed") + ": " + fail,
+                            android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new ThemedDialogBuilder(this)
+                        .setTitle("Backup restored")
+                        .setMessage(ok.playlists + " " + I18n.t("playlists") + ", " + ok.favorites + " "
+                                + I18n.t("liked songs") + ", " + ok.files + " " + I18n.t("cover photos") + ".")
+                        .setCancelable(false)
+                        .setPositiveButton("Restart app", (d, w) -> com.hamo.styrixplayer.data.Backup.restart(this))
+                        .show();
+            });
+        }).start();
     }
 
     private static final int[] CACHE_MB = {0, 256, 512, 1024, 2048, 4096};
