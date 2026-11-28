@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.25.2
+- Fixed: YouTube search missed anything that is not an "official song" (lyric videos, music videos, live clips). Search now also looks through videos and puts them in the list, so what you see on YouTube is there.
+- Changed: video results are cleaned up so they look like songs: "Young - Vacations (Official Lyric Video)" from the channel VACATIONS shows as "Young" by "VACATIONS". A video that is the same song as one already in the list is not shown twice. Results that contain every word you typed come first.
+
 ## 1.25.1
 - Fixed: a crash ("View not attached to window manager") after the update dialog finished downloading, when the screen was already gone.
 
