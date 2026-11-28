@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.25.0
+- Changed: StyrixPlayer now has its own app id, `hamo.styrix.player`, and is signed with a new key. It installs next to the old app instead of over it. To bring everything across: in the old app open Settings > Backup > Back up (1.24.5 or newer), install this version, then Settings > Backup > Restore and pick the file. Your playlists, liked songs, lyrics, settings and YouTube login come with you. Then you can remove the old app.
+- Changed: releases are now built, signed and published automatically on GitHub.
+
 ## 1.24.5
 - New: Settings > Backup. "Back up" saves your playlists, liked songs, lyrics you saved, per-song settings, app settings, your own cover photos and the YouTube login to one .zip file. "Restore" puts it back, then restarts the app. The file holds your YouTube login, so keep it private. When you are signed in to YouTube, a warning dialog says so before saving and lets you include the login or leave it out.
 
