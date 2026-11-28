@@ -7,11 +7,11 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.hamo.styrixplayer"
+        applicationId "hamo.styrix.player"
         minSdk 26
         targetSdk 34
-        versionCode 94
-        versionName "1.24.5"
+        versionCode 95
+        versionName "1.25.0"
     }
 
     buildTypes {
