@@ -20,6 +20,8 @@ public final class YtTrack {
     public final String title, artist, album;
     public final long durationMs;
     @Nullable public final String thumbUrl;
+    /** A music video / upload rather than an audio track (set by the search; not saved anywhere). */
+    public boolean video;
 
     public YtTrack(String videoId, String title, String artist, @Nullable String album,
                    long durationMs, @Nullable String thumbUrl) {

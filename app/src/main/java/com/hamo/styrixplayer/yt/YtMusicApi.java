@@ -120,6 +120,7 @@ public final class YtMusicApi {
             everything.addAll(onlySongs(parseAll(box[0])));
         }
         List<YtItem> videos = box[1] == null ? new ArrayList<>() : onlySongs(parseAll(box[1]));
+        for (YtItem v : videos) v.track.video = true;
 
         List<YtItem> ordered = new ArrayList<>(everything);
         ordered.addAll(songs);
@@ -141,7 +142,9 @@ public final class YtMusicApi {
             m.read(p(card, "subtitle", "runs"));
             String thumb = bestThumb(p(card, "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"));
             if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
-            out.add(YtItem.song(new YtTrack(videoId, title, m.artist(), m.album, m.durationMs, thumb)));
+            YtTrack tr = new YtTrack(videoId, title, m.artist(), m.album, m.durationMs, thumb);
+            tr.video = m.video;
+            out.add(YtItem.song(tr));
         }
         return out;
     }
@@ -251,6 +254,7 @@ public final class YtMusicApi {
             if (t.durationMs > 12 * 60 * 1000L) continue;      // mixes, streams, hour-long uploads
             if (seen.contains(t.videoId)) continue;
             String title = t.title, artist = t.artist;
+            boolean video = t.video && !realSongs.contains(t.videoId);
             if (!realSongs.contains(t.videoId)) {
                 String[] c = cleanVideo(t.title, t.artist);
                 title = c[0];
@@ -259,8 +263,13 @@ public final class YtMusicApi {
             String key = norm(title) + "|" + norm(firstArtist(artist));
             if (!seen.add(key)) continue;
             seen.add(t.videoId);
-            out.add(title.equals(t.title) && artist.equals(t.artist) ? i
-                    : YtItem.song(new YtTrack(t.videoId, title, artist, t.album, t.durationMs, t.thumbUrl)));
+            if (title.equals(t.title) && artist.equals(t.artist) && video == t.video) {
+                out.add(i);
+            } else {
+                YtTrack nt = new YtTrack(t.videoId, title, artist, t.album, t.durationMs, t.thumbUrl);
+                nt.video = video;
+                out.add(YtItem.song(nt));
+            }
         }
         return out;
     }
@@ -305,11 +314,20 @@ public final class YtMusicApi {
         } catch (Exception ignored) {
             // sections are a bonus; songs alone are fine
         }
-        if (others.isEmpty()) return songs;
-        List<YtItem> out = new ArrayList<>(others);
-        if (!songs.isEmpty()) {
-            out.add(YtItem.header("Songs"));
-            out.addAll(songs);
+        // the best match goes on top as a card, then artists / albums / playlists, then the rest
+        List<YtItem> rest = new ArrayList<>(songs);
+        List<YtItem> out = new ArrayList<>();
+        for (YtItem i : songs) {
+            if (!i.isSong()) continue;
+            i.top = true;
+            out.add(i);
+            rest.remove(i);
+            break;
+        }
+        out.addAll(others);
+        if (!rest.isEmpty()) {
+            if (!others.isEmpty()) out.add(YtItem.header("Songs"));
+            out.addAll(rest);
         }
         return out;
     }
@@ -832,6 +850,7 @@ public final class YtMusicApi {
         String album = "";
         long durationMs;
         String firstPlain = "";
+        boolean video;
 
         void read(@Nullable Object runsObj) {
             if (!(runsObj instanceof JSONArray)) return;
@@ -849,6 +868,7 @@ public final class YtMusicApi {
                     durationMs = parseDuration(text);
                 } else {
                     String t = text.trim();
+                    if (t.equals("Video")) video = true;
                     if (!t.isEmpty() && !t.equals("•") && !t.equals("Song") && !t.equals("Video")
                             && !t.matches("(?i).*\\bviews?$")
                             && firstPlain.isEmpty()) firstPlain = t;
@@ -908,7 +928,9 @@ public final class YtMusicApi {
                 "text", "runs", 0, "text");
         if (fixed != null) dur = parseDuration(fixed.trim());
         if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
-        return YtItem.song(new YtTrack(videoId, title, m.artist(), album, dur, thumb));
+        YtTrack tr = new YtTrack(videoId, title, m.artist(), album, dur, thumb);
+        tr.video = m.video;
+        return YtItem.song(tr);
     }
 
     @Nullable
