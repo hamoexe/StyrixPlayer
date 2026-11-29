@@ -190,6 +190,14 @@ public final class YtMusicApi {
         return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
+    /** Two names that are the same thing: equal, or one is most of the other ("The Weeknd" / "The Weeknd VEVO"). */
+    private static boolean sameName(String a, String b) {
+        if (a.isEmpty() || b.isEmpty()) return false;
+        if (a.equals(b)) return true;
+        String shortS = a.length() <= b.length() ? a : b, longS = a.length() <= b.length() ? b : a;
+        return shortS.length() >= 3 && longS.contains(shortS) && shortS.length() * 10 >= longS.length() * 6;
+    }
+
     private static String cleanArtist(String a) {
         if (a == null) return "";
         String r = a.replaceAll("(?i)\\s*-\\s*topic$", "").replaceAll("(?i)vevo$", "").trim();
@@ -211,8 +219,8 @@ public final class YtMusicApi {
         if (dash > 0) {
             String left = t.substring(0, dash).trim(), right = t.substring(dash + 3).trim();
             String na = norm(a), nl = norm(left), nr = norm(right);
-            boolean leftIsArtist = !na.isEmpty() && !nl.isEmpty() && (na.contains(nl) || nl.contains(na));
-            boolean rightIsArtist = !na.isEmpty() && !nr.isEmpty() && (na.contains(nr) || nr.contains(na));
+            boolean leftIsArtist = sameName(na, nl);
+            boolean rightIsArtist = sameName(na, nr);
             if (leftIsArtist && !right.isEmpty()) {
                 t = right;
             } else if (rightIsArtist && !left.isEmpty()) {
@@ -228,7 +236,7 @@ public final class YtMusicApi {
     }
 
     private static final Pattern NOT_AN_ARTIST_SPLIT = Pattern.compile(
-            "(?i).*(remaster|version|mix|live|edit|acoustic|demo|mono|stereo|deluxe|instrumental|\\b(19|20)\\d\\d\\b).*");
+            "(?i)^\\s*[\\(\\[]?\\s*(remaster|version|mix|live|edit|acoustic|demo|mono|stereo|deluxe|instrumental|(19|20)\\d\\d).*");
 
     /**
      * Keeps YouTube's order, drops repeats, and makes videos look like songs. A song that came

@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.26.2
+- Fixed: in YouTube search "The Weeknd - Blinding Lights (Extended Version)" showed as the title "The Weeknd" by "Extended Version". The artist and title are no longer swapped.
+
 ## 1.26.1
 - Changed: YouTube search now follows YouTube Music's own "All" results. The big "Top result" comes first, then the songs and videos in YouTube's order, then the longer lists. We stopped re-ordering them ourselves. Videos are cleaned up to look like songs, and a title like "Artist - Song (Official Video)" shows as "Song" by "Artist".
 
