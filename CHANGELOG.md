@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.25.3
+- Fixed: after restoring a backup, "Lyrics files next to songs" showed as on although the new app had no all-files access. It is now off after a restore, and the switch always follows the real permission (it turns itself off if access is missing).
+- Changed: when you change a song's title in the tag editor and "Lyrics files next to songs" is on, the audio file and its .lrc/.txt are renamed to the new title too, so they keep matching. The song keeps its place in playlists and favorites.
+- Changed: if no lyrics file has the audio file's name, a file named after the song's title (or "Artist - Title") is used.
+
 ## 1.25.2
 - Fixed: YouTube search missed anything that is not an "official song" (lyric videos, music videos, live clips). Search now also looks through videos and puts them in the list, so what you see on YouTube is there.
 - Changed: video results are cleaned up so they look like songs: "Young - Vacations (Official Lyric Video)" from the channel VACATIONS shows as "Young" by "VACATIONS". A video that is the same song as one already in the list is not shown twice. Results that contain every word you typed come first.

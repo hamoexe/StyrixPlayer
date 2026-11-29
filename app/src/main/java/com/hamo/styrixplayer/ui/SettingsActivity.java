@@ -571,6 +571,7 @@ public class SettingsActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (ytValue != null) updateYtRows();
+        syncLocalLyricsSwitch();
     }
 
     private void updateYtRows() {
@@ -688,7 +689,8 @@ public class SettingsActivity extends BaseActivity {
         sw.setVisibility(View.VISIBLE);
         sw.setSaveEnabled(false);
         AppTheme.tintSwitch(sw);
-        sw.setChecked(Prefs.getBool(this, Prefs.LOCAL_LYRICS, false));
+        localLyricsSwitch = sw;
+        syncLocalLyricsSwitch();
         sw.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setBool(this, Prefs.LOCAL_LYRICS, checked);
             if (checked && !com.hamo.styrixplayer.lyrics.LocalLyrics.canRead()) {
@@ -696,6 +698,19 @@ public class SettingsActivity extends BaseActivity {
             }
         });
         row.setOnClickListener(v -> sw.toggle());
+    }
+
+    private MaterialSwitch localLyricsSwitch;
+
+    /** On only while the app really has all-files access (a restored backup or a revoked permission turns it off). */
+    private void syncLocalLyricsSwitch() {
+        if (localLyricsSwitch == null) return;
+        boolean on = Prefs.getBool(this, Prefs.LOCAL_LYRICS, false);
+        if (on && !com.hamo.styrixplayer.lyrics.LocalLyrics.canRead()) {
+            on = false;
+            Prefs.setBool(this, Prefs.LOCAL_LYRICS, false);
+        }
+        if (localLyricsSwitch.isChecked() != on) localLyricsSwitch.setChecked(on);
     }
 
     /** A switch whose position is the opposite of the stored value (stored: "keep pitch"). */
