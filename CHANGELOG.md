@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.26.0
+- New: **Advanced** in the lyrics editor's word timing. It opens a popup with three things: split a word into parts, auto-split long words, and join parts back.
+- New: splitting a word. Pick the word, then tap between its letters to cut it ("ani|mated"). Each part gets its own tap and its own time, and in the lyrics view each part pops on its own, so a long word animates in pieces. "Suggest" fills in a cut for you. The same is in a line's menu ("Split a word into parts").
+- New: Auto-split long words cuts every long word in the song by a simple English rule. Words that were already timed keep working: the new parts get a time between the word and the next one.
+- Fixed: reopening a lyrics file in the editor no longer glues the parts of a split word back together.
+
 ## 1.25.4
 - Fixed: in YouTube search the video you were looking for (for example "Young - Vacations") was at the very bottom, behind about twenty songs that also contain your words. A result whose title is made of just your words now comes first.
 
