@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.25.4
+- Fixed: in YouTube search the video you were looking for (for example "Young - Vacations") was at the very bottom, behind about twenty songs that also contain your words. A result whose title is made of just your words now comes first.
+
 ## 1.25.3
 - Fixed: after restoring a backup, "Lyrics files next to songs" showed as on although the new app had no all-files access. It is now off after a restore, and the switch always follows the real permission (it turns itself off if access is missing).
 - Changed: when you change a song's title in the tag editor and "Lyrics files next to songs" is on, the audio file and its .lrc/.txt are renamed to the new title too, so they keep matching. The song keeps its place in playlists and favorites.

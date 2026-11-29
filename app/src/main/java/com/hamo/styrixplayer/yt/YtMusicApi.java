@@ -185,16 +185,33 @@ public final class YtMusicApi {
         return i > 0 ? a.substring(0, i) : a;
     }
 
-    /** Best matches first (every word of the search found in title + artist); ties keep YouTube's order. */
+    /**
+     * Best matches first, in three steps: 2 = every word of the search is in title + artist and
+     * the title has almost nothing else (an exact hit, like "Young" by "Vacations" for "young vacation"),
+     * 1 = every word is there, 0 = the rest. Ties keep YouTube's order.
+     */
     private static List<YtItem> rank(String query, List<YtItem> in) {
         final String[] words = norm(query).split(" ");
         if (words.length == 0 || words[0].isEmpty()) return in;
         final java.util.IdentityHashMap<YtItem, Integer> score = new java.util.IdentityHashMap<>();
         for (YtItem i : in) {
-            String hay = " " + norm(i.track.title + " " + i.track.artist) + " ";
-            int hit = 0;
-            for (String w : words) if (hay.contains(w)) hit++;
-            score.put(i, hit == words.length ? 1 : 0);
+            String[] tokens = norm(i.track.title + " " + i.track.artist).split(" ");
+            int found = 0;
+            for (String w : words) {
+                for (String t : tokens) {
+                    if (t.startsWith(w) || (t.length() >= 3 && w.startsWith(t))) { found++; break; }
+                }
+            }
+            String[] titleTokens = norm(i.track.title).split(" ");
+            int related = 0;
+            for (String t : titleTokens) {
+                for (String w : words) {
+                    if (t.startsWith(w) || (t.length() >= 3 && w.startsWith(t))) { related++; break; }
+                }
+            }
+            int sc = 0;
+            if (found == words.length) sc = related * 4 >= titleTokens.length * 3 ? 2 : 1;
+            score.put(i, sc);
         }
         List<YtItem> out = new ArrayList<>(in);
         java.util.Collections.sort(out, (x, y) -> score.get(y) - score.get(x)); // stable
