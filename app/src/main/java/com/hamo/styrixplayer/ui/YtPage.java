@@ -430,14 +430,16 @@ final class YtPage {
 
         @Override
         public int getItemViewType(int position) {
-            return items.get(position).isHeader() ? 1 : 0;
+            YtItem it = items.get(position);
+            return it.isHeader() ? 1 : it.top ? 2 : 0;
         }
 
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             return new Holder(LayoutInflater.from(parent.getContext())
-                    .inflate(viewType == 1 ? R.layout.item_section_header : R.layout.item_song,
+                    .inflate(viewType == 1 ? R.layout.item_section_header
+                                    : viewType == 2 ? R.layout.item_yt_top : R.layout.item_song,
                             parent, false));
         }
 
@@ -456,12 +458,21 @@ final class YtPage {
             h.itemView.setBackgroundResource(playing ? R.drawable.bg_song_row_playing : R.drawable.bg_song_row);
             boolean offline = it.isSong() && local.containsKey(it.track.videoId);
             h.subtitle.setText(offline ? it.subtitle + " • On phone" : it.subtitle);
-            h.tags.setVisibility(View.GONE);
+            if (it.isSong() && it.track.video) {
+                videoPill(h.tags);
+                h.tags.setVisibility(View.VISIBLE);
+            } else {
+                h.tags.setVisibility(View.GONE);
+            }
+            View playButton = h.itemView.findViewById(R.id.yt_top_play);
+            if (playButton != null) {
+                playButton.setOnClickListener(v -> h.itemView.performClick());
+            }
             long ms = it.isSong() ? it.track.durationMs : 0;
             h.duration.setText(!it.isSong() ? "›" : ms > 0 ? formatTime(ms) : "");
             String key = it.isSong() ? it.track.mediaId() : "b:" + it.browseId;
             ArtLoader.load(h.itemView.getContext(), key.hashCode(), null,
-                    it.thumbUrl == null ? null : Uri.parse(it.thumbUrl), h.art, 144,
+                    it.thumbUrl == null ? null : Uri.parse(it.thumbUrl), h.art, it.top ? 288 : 144,
                     R.drawable.ic_art_placeholder);
             h.itemView.setOnClickListener(v -> {
                 int p = h.getBindingAdapterPosition();
@@ -492,6 +503,31 @@ final class YtPage {
                 tags = v.findViewById(R.id.song_tags);
                 duration = v.findViewById(R.id.song_duration);
             }
+        }
+    }
+
+    /** The small "VIDEO" pill under a result that is a music video / upload and not an audio track. */
+    private static void videoPill(TextView tv) {
+        android.content.Context c = tv.getContext();
+        float d = c.getResources().getDisplayMetrics().density;
+        int fill = com.google.android.material.color.MaterialColors.getColor(tv,
+                com.google.android.material.R.attr.colorSecondaryContainer, 0xFF3C4050);
+        int ink = com.google.android.material.color.MaterialColors.getColor(tv,
+                com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFFFFFFFF);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(8 * d);
+        tv.setBackground(bg);
+        tv.setText("VIDEO");
+        tv.setTextColor(ink);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        tv.setTypeface(null, android.graphics.Typeface.BOLD);
+        tv.setLetterSpacing(0.08f);
+        tv.setPadding(Math.round(8 * d), Math.round(2 * d), Math.round(8 * d), Math.round(2 * d));
+        ViewGroup.LayoutParams lp = tv.getLayoutParams();
+        if (lp != null && lp.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            tv.setLayoutParams(lp);
         }
     }
 

@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.27.0
+- New: YouTube search shows the best match as a **Top result** card at the top (cover, title, artist, Play button). Artists, albums and playlists come next, then the rest of the songs.
+- New: a small **VIDEO** pill on results that are music videos or uploads, so you can tell them from audio tracks.
+
 ## 1.26.4
 - Fixed: the lyrics options (hold the lyrics area or the lyrics button) did nothing for a streamed YouTube Music song. The sheet now opens, so you can see what each source has and pick another one.
 - Changed: "Edit metadata" is greyed out for a streamed song, since there is no file to edit. It works again once the song is saved on the phone.

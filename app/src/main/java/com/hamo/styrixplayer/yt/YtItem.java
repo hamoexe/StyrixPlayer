@@ -8,6 +8,8 @@ public final class YtItem {
     @Nullable public final String browseId;   // set for playlists and albums
     public final String title, subtitle;
     @Nullable public final String thumbUrl;
+    /** The best match of a search, shown as a card at the top. */
+    public boolean top;
 
     private YtItem(@Nullable YtTrack track, @Nullable String browseId, String title,
                    String subtitle, @Nullable String thumbUrl) {
