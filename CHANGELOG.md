@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.26.3
+- Fixed: YouTube search did not show the Top result (for example the official "Blinding Lights" video) or the original song. The app asked YouTube Music in a way that returned a reduced result page. Search now asks the way a plain browser does, so you get the same results as YouTube Music itself. Search no longer uses your sign-in.
+
 ## 1.26.2
 - Fixed: in YouTube search "The Weeknd - Blinding Lights (Extended Version)" showed as the title "The Weeknd" by "Extended Version". The artist and title are no longer swapped.
 
