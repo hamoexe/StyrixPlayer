@@ -934,6 +934,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         getWindow().getDecorView().post(() -> {
             if (!isFinishing() && !isDestroyed()) com.hamo.styrixplayer.CrashReport.showIfAny(this);
         });
+        com.hamo.styrixplayer.yt.YtDownloads.addListener(downloadsDone);
         AmbientTheme.register(buttonPainter);
         AmbientTheme.Palette now = AmbientTheme.active(this) ? AmbientTheme.current() : null;
         if (now != null) buttonPainter.onPalette(now);
@@ -971,6 +972,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
     @Override
     protected void onStop() {
+        com.hamo.styrixplayer.yt.YtDownloads.removeListener(downloadsDone);
         AmbientTheme.unregister(buttonPainter);
         handler.removeCallbacks(ticker);
         if (controller != null) {
@@ -1014,6 +1016,16 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         needed.add(audioPermission());
         if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS);
         permissionLauncher.launch(needed.toArray(new String[0]));
+    }
+
+    /** A saved YouTube song is already in the library (the downloader rescans); show it in Songs now. */
+    private final Runnable downloadsDone = this::showLibrarySongs;
+
+    private void showLibrarySongs() {
+        if (isDestroyed() || !libraryLoaded) return;
+        allSongs.clear();
+        allSongs.addAll(Library.all());
+        refreshData();
     }
 
     private void loadSongs() {
@@ -1141,6 +1153,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
     private void showTab(int t) {
         tab = t;
+        if (t == 0) showLibrarySongs();   // songs saved or edited since the list was built
         View[] pages = {pageSongs, pageFavorites, pagePlaylists, pageYoutube};
         RecyclerView[] lists = {listSongs, listFavs, listPlaylists, listYt};
         for (int i = 0; i < pages.length; i++) {
