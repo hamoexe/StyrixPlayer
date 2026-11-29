@@ -522,6 +522,7 @@ public class MetadataEditorActivity extends BaseActivity {
         io.execute(() -> {
             try {
                 TagWriter.commit(app, song.uri, p, edit);
+                com.hamo.styrixplayer.lyrics.LocalLyrics.followTitle(app, song, edit.title);
                 // the file now holds the truth, so an old in-app override must not hide it
                 Db.get(app).clearMeta(song.id);
                 deleteCustomArt(song.id);

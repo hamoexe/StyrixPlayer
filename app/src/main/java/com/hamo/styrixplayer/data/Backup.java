@@ -275,6 +275,10 @@ public final class Backup {
             res.prefs++;
         }
         r.endObject();
+        // the all-files permission belongs to this install, so a restored "on" would be a lie
+        if (!com.hamo.styrixplayer.lyrics.LocalLyrics.canRead()) {
+            Prefs.setBool(c, Prefs.LOCAL_LYRICS, false);
+        }
     }
 
     private static void readTables(Context c, JsonReader r, String oldFiles, String newFiles, Result res)
