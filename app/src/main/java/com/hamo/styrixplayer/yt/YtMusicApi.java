@@ -167,10 +167,11 @@ public final class YtMusicApi {
 
     private static JSONObject rawSearch(Context c, String query, @Nullable String params) throws IOException {
         try {
-            JSONObject body = baseBody();
+            JSONObject body = baseBody(SEARCH_CLIENT_VERSION);
             body.put("query", query);
             if (params != null) body.put("params", params);
-            return post(c, "search", body, null);
+            // the same plain request that returns the full result page; search results are public
+            return post(c, "search", body, null, true);
         } catch (JSONException e) {
             throw new IOException(e);
         }
@@ -278,9 +279,9 @@ public final class YtMusicApi {
         List<YtItem> songs = search(c, query);
         List<YtItem> others = new ArrayList<>();
         try {
-            JSONObject body = baseBody();
+            JSONObject body = baseBody(SEARCH_CLIENT_VERSION);
             body.put("query", query);
-            JSONObject res = post(c, "search", body, null);
+            JSONObject res = post(c, "search", body, null, true);
             List<Object[]> shelves = new ArrayList<>();
             findShelves(res, shelves);
             String[] wanted = {"artist", "album", "playlist"};
@@ -600,11 +601,18 @@ public final class YtMusicApi {
     }
 
     private static JSONObject baseBody() throws JSONException {
+        return baseBody(clientVersion());
+    }
+
+    /** A client version YouTube Music is known to answer with the full search layout (top result card etc.). */
+    private static final String SEARCH_CLIENT_VERSION = "1.20241127.01.00";
+
+    private static JSONObject baseBody(String version) throws JSONException {
         String gl = Locale.getDefault().getCountry();
         if (gl == null || gl.length() != 2) gl = "US";
         JSONObject client = new JSONObject()
                 .put("clientName", "WEB_REMIX")
-                .put("clientVersion", clientVersion())
+                .put("clientVersion", version)
                 .put("hl", "en")
                 .put("gl", gl);
         return new JSONObject().put("context", new JSONObject().put("client", client));
@@ -612,13 +620,24 @@ public final class YtMusicApi {
 
     private static JSONObject post(Context c, String endpoint, JSONObject body, @Nullable String token)
             throws IOException {
+        return post(c, endpoint, body, token, false);
+    }
+
+    private static JSONObject post(Context c, String endpoint, JSONObject body, @Nullable String token,
+                                   boolean anonymous) throws IOException {
         String url = BASE + endpoint + "?prettyPrint=false";
         if (token != null) {
             String t = URLEncoder.encode(token, "UTF-8");
             url += "&ctoken=" + t + "&continuation=" + t;
         }
-        String cookies = YtAuth.cookies(c);
+        String cookies = anonymous ? null : YtAuth.cookies(c);
         String auth = cookies == null ? null : YtAuth.authorization(cookies);
+        String version = clientVersion();
+        try {
+            version = body.getJSONObject("context").getJSONObject("client").getString("clientVersion");
+        } catch (JSONException ignored) {
+            // keep the default
+        }
 
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         try {
@@ -636,7 +655,7 @@ public final class YtMusicApi {
             h.setRequestProperty("X-Goog-AuthUser", "0");
             h.setRequestProperty("X-Origin", YtAuth.ORIGIN);
             h.setRequestProperty("X-Youtube-Client-Name", "67");
-            h.setRequestProperty("X-Youtube-Client-Version", clientVersion());
+            h.setRequestProperty("X-Youtube-Client-Version", version);
             String ck = cookies == null ? "" : cookies;
             if (!ck.contains("SOCS=")) ck = ck.isEmpty() ? "SOCS=CAI" : ck + "; SOCS=CAI";
             h.setRequestProperty("Cookie", ck);
