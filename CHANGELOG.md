@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.26.4
+- Fixed: the lyrics options (hold the lyrics area or the lyrics button) did nothing for a streamed YouTube Music song. The sheet now opens, so you can see what each source has and pick another one.
+- Changed: "Edit metadata" is greyed out for a streamed song, since there is no file to edit. It works again once the song is saved on the phone.
+- Fixed: a song you download from YouTube Music did not show in the Songs tab until you restarted the app. It now appears as soon as the download finishes, and the Songs tab refreshes when you open it.
+
 ## 1.26.3
 - Fixed: YouTube search did not show the Top result (for example the official "Blinding Lights" video) or the original song. The app asked YouTube Music in a way that returned a reduced result page. Search now asks the way a plain browser does, so you get the same results as YouTube Music itself. Search no longer uses your sign-in.
 

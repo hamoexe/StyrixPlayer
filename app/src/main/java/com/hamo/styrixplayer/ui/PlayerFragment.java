@@ -823,7 +823,8 @@ public class PlayerFragment extends Fragment {
 /** Long-press on the lyrics: edit / translate, nudge the timing or search again. */
 private void showLyricsMenu() {
     final long id = lyricsSongId();
-    if (id < 0 || lyricsView == null || controller == null) return;
+    // -1 = nothing playing; a streamed song has its own (negative) id and gets the sheet too
+    if (id == -1 || lyricsView == null || controller == null) return;
     final Db.LyricsRow row = Db.get(ctx()).getLyrics(id);
     final boolean custom = row != null && row.custom;
     final MediaItem cur = controller.getCurrentMediaItem();
@@ -942,6 +943,13 @@ private void reloadFromNetwork(long id) {
         title.setSelected(true);
         artist.setSelected(true);
         bindTags(md);
+        // the tag editor needs a file on the phone: grey it out for a streamed song
+        View metaButton = findViewById(R.id.btn_metadata);
+        if (metaButton != null) {
+            boolean online = YtTrack.isYtId(item.mediaId);
+            metaButton.setEnabled(!online);
+            metaButton.setAlpha(online ? 0.38f : 1f);
+        }
 
         loadArt(item);
         loadLyrics(item, false);
