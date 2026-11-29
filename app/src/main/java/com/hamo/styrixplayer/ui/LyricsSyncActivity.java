@@ -210,6 +210,7 @@ public class LyricsSyncActivity extends BaseActivity {
         tapButton.setOnClickListener(v -> tap());
         findViewById(R.id.ls_undo).setOnClickListener(v -> undo());
         findViewById(R.id.ls_gap).setOnClickListener(v -> addGap());
+        findViewById(R.id.ls_advanced).setOnClickListener(v -> advancedMenu());
         undoWordButton.setOnClickListener(v -> undoWord());
         skipWordButton.setOnClickListener(v -> skipWord());
         autoNextButton.setOnClickListener(v -> {
@@ -376,15 +377,21 @@ public class LyricsSyncActivity extends BaseActivity {
 
         StringBuilder plain = new StringBuilder();
         Map<Integer, Long> timesByWordStart = new HashMap<>();
+        java.util.TreeSet<Integer> midWord = new java.util.TreeSet<>();   // a marker in the middle of a word = a part
         plain.append(body, 0, markerStarts.get(0));
         for (int i = 0; i < markerStarts.size(); i++) {
             int chunkStart = markerEnds.get(i);
             int chunkEnd = i + 1 < markerStarts.size() ? markerStarts.get(i + 1) : body.length();
             String chunk = body.substring(chunkStart, chunkEnd);
             int plainStart = plain.length();
+            if (!chunk.isEmpty() && !Character.isWhitespace(chunk.charAt(0)) && plainStart > 0
+                    && !Character.isWhitespace(plain.charAt(plainStart - 1))) {
+                midWord.add(plainStart);
+                timesByWordStart.put(plainStart, markerTimes.get(i));
+            }
             plain.append(chunk);
             Matcher firstWord = WORD.matcher(chunk);
-            if (firstWord.find()) {
+            if (firstWord.find() && !midWord.contains(plainStart + firstWord.start())) {
                 timesByWordStart.put(plainStart + firstWord.start(), markerTimes.get(i));
             }
         }
@@ -393,10 +400,17 @@ public class LyricsSyncActivity extends BaseActivity {
         Matcher words = WORD.matcher(plain);
         int cursor = 0;
         while (words.find()) {
-            Long time = timesByWordStart.get(words.start());
-            row.words.add(new WordToken(plain.substring(cursor, words.start()), words.group(),
-                    time == null ? -1 : time));
-            cursor = words.end();
+            final int ws = words.start(), we = words.end();
+            List<Integer> points = new ArrayList<>();
+            points.add(ws);
+            for (int mid : midWord) if (mid > ws && mid < we) points.add(mid);
+            for (int k = 0; k < points.size(); k++) {
+                int a = points.get(k), b = k + 1 < points.size() ? points.get(k + 1) : we;
+                Long time = timesByWordStart.get(a);
+                row.words.add(new WordToken(k == 0 ? plain.substring(cursor, ws) : "",
+                        plain.substring(a, b), time == null ? -1 : time));
+            }
+            cursor = we;
         }
         row.trailing = plain.substring(cursor);
     }
@@ -836,6 +850,7 @@ public class LyricsSyncActivity extends BaseActivity {
         }
         if (!row.isEmpty()) {
             labels.add("Time words from here"); actions.add(7);
+            labels.add("Split a word into parts"); actions.add(9);
             if (row.timedWords() > 0) {
                 labels.add("Clear word timings"); actions.add(8);
             }
@@ -884,6 +899,9 @@ public class LyricsSyncActivity extends BaseActivity {
                             if (wordRow > index) wordRow--;
                             else if (wordRow == index) findNextWord(index, 0);
                             break;
+                        case 9:
+                            splitLine(index);
+                            return;
                         case 7:
                             wordMode = true;
                             findNextWord(index, 0);
@@ -905,6 +923,312 @@ public class LyricsSyncActivity extends BaseActivity {
                     updateWordPanel();
                 })
                 .show();
+    }
+
+    // ---------- advanced: parts of a word ----------
+
+    /** Groups of tokens that make one written word: {first, last}. A part has no space before it. */
+    private static List<int[]> wordGroups(Row row) {
+        List<int[]> out = new ArrayList<>();
+        int i = 0;
+        while (i < row.words.size()) {
+            int j = i;
+            while (j + 1 < row.words.size() && row.words.get(j + 1).before.isEmpty()) j++;
+            out.add(new int[]{i, j});
+            i = j + 1;
+        }
+        return out;
+    }
+
+    /**
+     * Where to cut a word so each part is sung on its own ("animated" -> "ani|mated"). A rough
+     * English rule: cut between vowel groups, keep th/sh/ch/ph/ng together, ignore a silent final
+     * "e", and never leave a part shorter than three letters. Words that are not plain Latin
+     * letters are left alone.
+     */
+    static int[] autoCuts(String w) {
+        final int n = w.length();
+        if (n < 6) return new int[0];
+        for (int i = 0; i < n; i++) {
+            char c = Character.toLowerCase(w.charAt(i));
+            if (c < 'a' || c > 'z') return new int[0];
+        }
+        final String lw = w.toLowerCase(Locale.ROOT);
+        boolean[] vowel = new boolean[n];
+        for (int i = 0; i < n; i++) vowel[i] = "aeiouy".indexOf(lw.charAt(i)) >= 0;
+        if (n > 3 && lw.charAt(n - 1) == 'e' && !vowel[n - 2]) vowel[n - 1] = false;           // "love", "time"
+        if (n > 4 && lw.endsWith("es") && !vowel[n - 3] && "sxz".indexOf(lw.charAt(n - 3)) < 0) vowel[n - 2] = false;
+        if (n > 4 && lw.endsWith("ed") && !vowel[n - 3] && "td".indexOf(lw.charAt(n - 3)) < 0) vowel[n - 2] = false;
+        List<Integer> cuts = new ArrayList<>();
+        int i = 0;
+        while (i < n && !vowel[i]) i++;
+        while (i < n) {
+            while (i < n && vowel[i]) i++;                // end of this vowel group
+            int c0 = i;
+            while (i < n && !vowel[i]) i++;               // consonants up to the next vowel
+            if (i >= n) break;
+            int run = i - c0;
+            int at = run <= 1 ? c0 : c0 + 1;              // V-CV or VC-CV
+            if (run >= 2) {
+                String two = lw.substring(c0 + run - 2, c0 + run);
+                if (two.equals("th") || two.equals("sh") || two.equals("ch") || two.equals("ph")
+                        || two.equals("ng") || two.equals("wh") || two.equals("ck")) at = c0 + run - 2;
+                else if (run >= 3) {
+                    String cl = lw.substring(c0 + run - 2, c0 + run);
+                    boolean cluster = "bl br cl cr dr fl fr gl gr pl pr tr st sp sc sk sl sm sn sw tw".contains(cl);
+                    at = cluster ? c0 + run - 2 : c0 + run - 1;     // "heart|break", "mon|ster"
+                }
+            }
+            cuts.add(at);
+        }
+        // a common ending is its own part: "fall|ing", "vaca|tion"
+        for (String suf : new String[]{"ing", "tion", "sion", "ness", "less", "ment", "ful", "able", "ible", "ward"}) {
+            if (lw.endsWith(suf) && n - suf.length() >= 3) {
+                int sc = n - suf.length();
+                for (int k = cuts.size() - 1; k >= 0; k--) if (cuts.get(k) >= sc - 2) cuts.remove(k);
+                cuts.add(sc);
+                break;
+            }
+        }
+        List<Integer> keep = new ArrayList<>();
+        int last = 0;
+        for (int at : cuts) {
+            if (at - last >= 3 && n - at >= 3) {
+                keep.add(at);
+                last = at;
+            }
+        }
+        int[] out = new int[keep.size()];
+        for (int k = 0; k < out.length; k++) out[k] = keep.get(k);
+        return out;
+    }
+
+    /** Replaces tokens g0..g1 with parts cut at the given offsets of the word. Times are kept or worked out. */
+    private void applyCuts(Row row, int g0, int g1, boolean[] cut) {
+        final StringBuilder full = new StringBuilder();
+        final List<Integer> oldStart = new ArrayList<>();
+        final List<Long> oldTime = new ArrayList<>();
+        for (int t = g0; t <= g1; t++) {
+            oldStart.add(full.length());
+            oldTime.add(row.words.get(t).time);
+            full.append(row.words.get(t).text);
+        }
+        final String word = full.toString();
+        final String before = row.words.get(g0).before;
+        final long firstTime = oldTime.get(0);
+        // when the next word already has a time, a new part is placed between them
+        long nextTime = -1;
+        if (g1 + 1 < row.words.size()) nextTime = row.words.get(g1 + 1).time;
+        else {
+            int ri = rows.indexOf(row);
+            if (ri >= 0 && ri + 1 < rows.size()) nextTime = rows.get(ri + 1).time;
+        }
+        final long span = firstTime >= 0 && nextTime > firstTime ? Math.min(nextTime - firstTime, 700L) : -1;
+
+        List<WordToken> parts = new ArrayList<>();
+        int a = 0;
+        for (int i = 1; i <= word.length(); i++) {
+            if (i < word.length() && !cut[i]) continue;
+            long time = -1;
+            int k = oldStart.indexOf(a);
+            if (k >= 0) time = oldTime.get(k);
+            else if (span > 0) time = firstTime + Math.round(span * (a / (double) word.length()));
+            parts.add(new WordToken(parts.isEmpty() ? before : "", word.substring(a, i), time));
+            a = i;
+        }
+        for (int t = g1; t >= g0; t--) row.words.remove(t);
+        row.words.addAll(g0, parts);
+        dirty = true;
+        activeWord = -1;
+    }
+
+    private void afterWordsChanged(int rowIndex) {
+        if (wordMode) findNextWord(Math.min(wordRow, rows.size()), 0);
+        adapter.notifyDataSetChanged();
+        updateStatus();
+        updateWordPanel();
+    }
+
+    /** The "Advanced" popup. */
+    private void advancedMenu() {
+        final String[] items = {
+                "Split a word into parts (this line)",
+                "Auto-split long words (whole song)",
+                "Join all parts back into words"
+        };
+        new ThemedDialogBuilder(this)
+                .setTitle("Advanced")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) splitLine(Math.min(wordRow, rows.size() - 1));
+                    else if (which == 1) autoSplitAll();
+                    else joinAll();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** Pick a word of the line, then cut it. */
+    private void splitLine(final int index) {
+        if (index < 0 || index >= rows.size() || rows.get(index).words.isEmpty()) {
+            Toast.makeText(this, "This line has no words", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Row row = rows.get(index);
+        final List<int[]> groups = wordGroups(row);
+        final String[] labels = new String[groups.size()];
+        for (int g = 0; g < labels.length; g++) {
+            StringBuilder sb = new StringBuilder();
+            for (int t = groups.get(g)[0]; t <= groups.get(g)[1]; t++) {
+                if (t > groups.get(g)[0]) sb.append(" | ");
+                sb.append(row.words.get(t).text);
+            }
+            labels[g] = sb.toString();
+        }
+        new ThemedDialogBuilder(this)
+                .setTitle("Tap the word to split")
+                .setItems(labels, (dialog, which) -> cutEditor(index, groups.get(which)[0], groups.get(which)[1]))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** The word as big letters with a tappable gap between each two of them. */
+    private void cutEditor(final int rowIndex, final int g0, final int g1) {
+        final Row row = rows.get(rowIndex);
+        final StringBuilder full = new StringBuilder();
+        final List<Integer> starts = new ArrayList<>();
+        for (int t = g0; t <= g1; t++) {
+            starts.add(full.length());
+            full.append(row.words.get(t).text);
+        }
+        final String word = full.toString();
+        final boolean[] cut = new boolean[word.length() + 1];
+        for (int k = 1; k < starts.size(); k++) cut[starts.get(k)] = true;
+        final View[] bars = new View[word.length() + 1];
+
+        final int on = MaterialColors.getColor(list, com.google.android.material.R.attr.colorPrimary, Color.CYAN);
+        final int off = (MaterialColors.getColor(list, com.google.android.material.R.attr.colorOnSurfaceVariant,
+                Color.LTGRAY) & 0x00FFFFFF) | 0x44000000;
+        final int ink = MaterialColors.getColor(list, com.google.android.material.R.attr.colorOnSurface, Color.WHITE);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView help = new TextView(this);
+        help.setText("Tap between two letters to cut the word there. Each part gets its own timing and pops on its own.");
+        help.setTextColor(MaterialColors.getColor(list, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.LTGRAY));
+        help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        box.addView(help);
+        final TextView preview = new TextView(this);
+        preview.setTextColor(on);
+        preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+        preview.setTypeface(null, Typeface.BOLD);
+        preview.setPadding(0, dp(10), 0, dp(2));
+        box.addView(preview);
+        final Runnable paint = () -> {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < word.length(); i++) {
+                if (i > 0 && cut[i]) sb.append(" | ");
+                sb.append(word.charAt(i));
+            }
+            preview.setText(sb);
+            for (int i = 1; i < word.length(); i++) {
+                View b = bars[i];
+                if (b == null) continue;
+                b.setBackgroundColor(cut[i] ? on : off);
+                ViewGroup.LayoutParams lp = b.getLayoutParams();
+                lp.width = cut[i] ? dp(4) : dp(2);
+                b.setLayoutParams(lp);
+            }
+        };
+
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout letters = new LinearLayout(this);
+        letters.setOrientation(LinearLayout.HORIZONTAL);
+        letters.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < word.length(); i++) {
+            if (i > 0) {
+                final int at = i;
+                android.widget.FrameLayout gap = new android.widget.FrameLayout(this);
+                View bar = new View(this);
+                bars[i] = bar;
+                gap.addView(bar, new android.widget.FrameLayout.LayoutParams(dp(2), dp(34), Gravity.CENTER));
+                gap.setOnClickListener(v -> {
+                    cut[at] = !cut[at];
+                    paint.run();
+                });
+                letters.addView(gap, new LinearLayout.LayoutParams(dp(22), dp(60)));
+            }
+            TextView ch = new TextView(this);
+            ch.setText(String.valueOf(word.charAt(i)));
+            ch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f);
+            ch.setTypeface(null, Typeface.BOLD);
+            ch.setTextColor(ink);
+            letters.addView(ch, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        hs.addView(letters);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = dp(10);
+        box.addView(hs, hp);
+        paint.run();
+
+        final androidx.appcompat.app.AlertDialog dlg = new ThemedDialogBuilder(this)
+                .setTitle("Split “" + word + "”")
+                .setView(box)
+                .setPositiveButton("Split", (d, w) -> {
+                    applyCuts(row, g0, g1, cut);
+                    afterWordsChanged(rowIndex);
+                })
+                .setNeutralButton("Suggest", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        // "Suggest" fills in the cuts and keeps the dialog open so they can be changed
+        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            java.util.Arrays.fill(cut, false);
+            for (int at : autoCuts(word)) cut[at] = true;
+            paint.run();
+        });
+    }
+
+    private void autoSplitAll() {
+        int words = 0;
+        for (Row row : rows) {
+            final List<int[]> groups = wordGroups(row);
+            for (int g = groups.size() - 1; g >= 0; g--) {
+                int[] gr = groups.get(g);
+                if (gr[0] != gr[1]) continue;                       // already in parts
+                String text = row.words.get(gr[0]).text;
+                int[] cuts = autoCuts(text);
+                if (cuts.length == 0) continue;
+                boolean[] cut = new boolean[text.length() + 1];
+                for (int at : cuts) cut[at] = true;
+                applyCuts(row, gr[0], gr[1], cut);
+                words++;
+            }
+        }
+        Toast.makeText(this, words == 0 ? "No long words to split" : words + " words split into parts",
+                Toast.LENGTH_SHORT).show();
+        if (words > 0) afterWordsChanged(wordRow);
+    }
+
+    private void joinAll() {
+        int joined = 0;
+        for (Row row : rows) {
+            final List<int[]> groups = wordGroups(row);
+            for (int g = groups.size() - 1; g >= 0; g--) {
+                int[] gr = groups.get(g);
+                if (gr[0] == gr[1]) continue;
+                StringBuilder full = new StringBuilder();
+                for (int t = gr[0]; t <= gr[1]; t++) full.append(row.words.get(t).text);
+                applyCuts(row, gr[0], gr[1], new boolean[full.length() + 1]);
+                joined++;
+            }
+        }
+        Toast.makeText(this, joined == 0 ? "Nothing to join" : joined + " words joined", Toast.LENGTH_SHORT).show();
+        if (joined > 0) afterWordsChanged(wordRow);
     }
 
     private void editText(final int index) {
