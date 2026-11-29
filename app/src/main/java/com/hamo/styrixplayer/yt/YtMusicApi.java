@@ -71,38 +71,106 @@ public final class YtMusicApi {
         return paged(c, normaliseBrowseId(browseId));
     }
 
+    /**
+     * What YouTube Music's own "All" tab shows, as one list of playable things. Three searches run
+     * together: everything (YouTube's own order, top result first), songs only, and videos only.
+     * Everything comes first, then the longer songs and videos lists, without repeats.
+     */
     public static List<YtItem> search(Context c, String query) throws IOException {
-        // The songs filter hides every music video, lyric video and live clip, so a lot of
-        // things that are on YouTube never showed up. Ask for videos too, in parallel.
-        final List<YtItem>[] vids = new List[]{null};
-        Thread vt = new Thread(() -> {
+        final JSONObject[] box = new JSONObject[2];          // 0 = everything, 1 = videos
+        Thread allT = new Thread(() -> {
             try {
-                vids[0] = filtered(c, query, VIDEOS_FILTER);
+                box[0] = rawSearch(c, query, null);
             } catch (Exception ignored) {
-                // videos are a bonus; songs alone are fine
+                // a bonus
+            }
+        }, "yt-search-all");
+        Thread vidT = new Thread(() -> {
+            try {
+                box[1] = rawSearch(c, query, VIDEOS_FILTER);
+            } catch (Exception ignored) {
+                // a bonus
             }
         }, "yt-search-videos");
-        vt.start();
-        List<YtItem> songs = filtered(c, query, SONGS_FILTER);
+        allT.start();
+        vidT.start();
+        JSONObject songsRes = null;
+        IOException songsError = null;
         try {
-            vt.join(12000);
+            songsRes = rawSearch(c, query, SONGS_FILTER);
+        } catch (IOException e) {
+            songsError = e;
+        }
+        try {
+            allT.join(12000);
+            vidT.join(12000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        List<YtItem> videos = vids[0];
-        if (videos == null || videos.isEmpty()) return songs;
-        return rank(query, mergeVideos(songs, videos));
+        if (songsRes == null && box[0] == null && box[1] == null) {
+            throw songsError != null ? songsError : new IOException("Search failed");
+        }
+
+        List<YtItem> songs = songsRes == null ? new ArrayList<>() : onlySongs(parseAll(songsRes));
+        Set<String> songIds = new HashSet<>();
+        for (YtItem i : songs) songIds.add(i.track.videoId);
+        List<YtItem> everything = new ArrayList<>();
+        if (box[0] != null) {
+            everything.addAll(topResults(box[0]));          // the big "Top result" card
+            everything.addAll(onlySongs(parseAll(box[0])));
+        }
+        List<YtItem> videos = box[1] == null ? new ArrayList<>() : onlySongs(parseAll(box[1]));
+
+        List<YtItem> ordered = new ArrayList<>(everything);
+        ordered.addAll(songs);
+        ordered.addAll(videos);
+        return tidy(ordered, songIds);
     }
 
-    private static List<YtItem> filtered(Context c, String query, String params) throws IOException {
+    /** The "Top result" card of a search: its own song or video (the rows under it are read separately). */
+    private static List<YtItem> topResults(JSONObject res) {
+        List<JSONObject> cards = new ArrayList<>();
+        findCards(res, cards);
+        List<YtItem> out = new ArrayList<>();
+        for (JSONObject card : cards) {
+            String title = s(card, "title", "runs", 0, "text");
+            String videoId = s(card, "title", "runs", 0, "navigationEndpoint", "watchEndpoint", "videoId");
+            if (videoId == null) videoId = s(card, "onTap", "watchEndpoint", "videoId");
+            if (title == null || title.isEmpty() || videoId == null) continue;
+            Meta m = new Meta();
+            m.read(p(card, "subtitle", "runs"));
+            String thumb = bestThumb(p(card, "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"));
+            if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
+            out.add(YtItem.song(new YtTrack(videoId, title, m.artist(), m.album, m.durationMs, thumb)));
+        }
+        return out;
+    }
+
+    private static void findCards(@Nullable Object node, List<JSONObject> out) {
+        if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            JSONObject card = o.optJSONObject("musicCardShelfRenderer");
+            if (card != null) out.add(card);
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) findCards(o.opt(it.next()), out);
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) findCards(arr.opt(i), out);
+        }
+    }
+
+    private static List<YtItem> onlySongs(List<YtItem> in) {
+        List<YtItem> out = new ArrayList<>();
+        for (YtItem i : in) if (i.isSong()) out.add(i);
+        return out;
+    }
+
+    private static JSONObject rawSearch(Context c, String query, @Nullable String params) throws IOException {
         try {
             JSONObject body = baseBody();
             body.put("query", query);
-            body.put("params", params);
-            JSONObject res = post(c, "search", body, null);
-            List<YtItem> songs = new ArrayList<>();
-            for (YtItem i : parseAll(res)) if (i.isSong()) songs.add(i);
-            return dedupe(songs);
+            if (params != null) body.put("params", params);
+            return post(c, "search", body, null);
         } catch (JSONException e) {
             throw new IOException(e);
         }
@@ -149,7 +217,8 @@ public final class YtMusicApi {
                 t = right;
             } else if (rightIsArtist && !left.isEmpty()) {
                 t = left;
-            } else if (!left.isEmpty() && !right.isEmpty()) {
+            } else if (!left.isEmpty() && !right.isEmpty() && left.length() <= 40
+                    && !NOT_AN_ARTIST_SPLIT.matcher(right).matches()) {
                 // a lyrics channel: the convention is "Artist - Title"
                 a = left;
                 t = right;
@@ -158,23 +227,31 @@ public final class YtMusicApi {
         return new String[]{t, a};
     }
 
-    /** Adds the videos behind the songs, cleaned up, without repeating a song that is already there. */
-    private static List<YtItem> mergeVideos(List<YtItem> songs, List<YtItem> videos) {
+    private static final Pattern NOT_AN_ARTIST_SPLIT = Pattern.compile(
+            "(?i).*(remaster|version|mix|live|edit|acoustic|demo|mono|stereo|deluxe|instrumental|\\b(19|20)\\d\\d\\b).*");
+
+    /**
+     * Keeps YouTube's order, drops repeats, and makes videos look like songs. A song that came
+     * from the songs list is left exactly as it is.
+     */
+    private static List<YtItem> tidy(List<YtItem> in, Set<String> realSongs) {
         Set<String> seen = new HashSet<>();
-        for (YtItem s : songs) {
-            seen.add(s.track.videoId);
-            seen.add(norm(s.track.title) + "|" + norm(firstArtist(s.track.artist)));
-        }
-        List<YtItem> out = new ArrayList<>(songs);
-        for (YtItem v : videos) {
-            YtTrack t = v.track;
-            // mixes, live streams and hour-long uploads are not songs
-            if (t.durationMs <= 0 || t.durationMs > 12 * 60 * 1000L) continue;
-            String[] c = cleanVideo(t.title, t.artist);
-            String key = norm(c[0]) + "|" + norm(firstArtist(c[1]));
-            if (seen.contains(t.videoId) || !seen.add(key)) continue;
+        List<YtItem> out = new ArrayList<>();
+        for (YtItem i : in) {
+            YtTrack t = i.track;
+            if (t.durationMs > 12 * 60 * 1000L) continue;      // mixes, streams, hour-long uploads
+            if (seen.contains(t.videoId)) continue;
+            String title = t.title, artist = t.artist;
+            if (!realSongs.contains(t.videoId)) {
+                String[] c = cleanVideo(t.title, t.artist);
+                title = c[0];
+                artist = c[1];
+            }
+            String key = norm(title) + "|" + norm(firstArtist(artist));
+            if (!seen.add(key)) continue;
             seen.add(t.videoId);
-            out.add(YtItem.song(new YtTrack(t.videoId, c[0], c[1], t.album, t.durationMs, t.thumbUrl)));
+            out.add(title.equals(t.title) && artist.equals(t.artist) ? i
+                    : YtItem.song(new YtTrack(t.videoId, title, artist, t.album, t.durationMs, t.thumbUrl)));
         }
         return out;
     }
@@ -183,39 +260,6 @@ public final class YtMusicApi {
         if (a == null) return "";
         int i = a.indexOf(',');
         return i > 0 ? a.substring(0, i) : a;
-    }
-
-    /**
-     * Best matches first, in three steps: 2 = every word of the search is in title + artist and
-     * the title has almost nothing else (an exact hit, like "Young" by "Vacations" for "young vacation"),
-     * 1 = every word is there, 0 = the rest. Ties keep YouTube's order.
-     */
-    private static List<YtItem> rank(String query, List<YtItem> in) {
-        final String[] words = norm(query).split(" ");
-        if (words.length == 0 || words[0].isEmpty()) return in;
-        final java.util.IdentityHashMap<YtItem, Integer> score = new java.util.IdentityHashMap<>();
-        for (YtItem i : in) {
-            String[] tokens = norm(i.track.title + " " + i.track.artist).split(" ");
-            int found = 0;
-            for (String w : words) {
-                for (String t : tokens) {
-                    if (t.startsWith(w) || (t.length() >= 3 && w.startsWith(t))) { found++; break; }
-                }
-            }
-            String[] titleTokens = norm(i.track.title).split(" ");
-            int related = 0;
-            for (String t : titleTokens) {
-                for (String w : words) {
-                    if (t.startsWith(w) || (t.length() >= 3 && w.startsWith(t))) { related++; break; }
-                }
-            }
-            int sc = 0;
-            if (found == words.length) sc = related * 4 >= titleTokens.length * 3 ? 2 : 1;
-            score.put(i, sc);
-        }
-        List<YtItem> out = new ArrayList<>(in);
-        java.util.Collections.sort(out, (x, y) -> score.get(y) - score.get(x)); // stable
-        return out;
     }
 
     /**

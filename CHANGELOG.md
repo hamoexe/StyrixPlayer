@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.26.1
+- Changed: YouTube search now follows YouTube Music's own "All" results. The big "Top result" comes first, then the songs and videos in YouTube's order, then the longer lists. We stopped re-ordering them ourselves. Videos are cleaned up to look like songs, and a title like "Artist - Song (Official Video)" shows as "Song" by "Artist".
+
 ## 1.26.0
 - New: **Advanced** in the lyrics editor's word timing. It opens a popup with three things: split a word into parts, auto-split long words, and join parts back.
 - New: splitting a word. Pick the word, then tap between its letters to cut it ("ani|mated"). Each part gets its own tap and its own time, and in the lyrics view each part pops on its own, so a long word animates in pieces. "Suggest" fills in a cut for you. The same is in a line's menu ("Split a word into parts").
