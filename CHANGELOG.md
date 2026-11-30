@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.27.1
+- Fixed: opening the lyrics and then closing the player before the animation finished left the lyrics drawn on top of the cover. The player now settles to the right state the moment it starts to close or open.
+- Changed: the small cover next to the title now also shrinks and fades when the lyrics close, and it is used in video mode too. The big cover under the video is gone, so the space goes to the lyrics.
+- Fixed: Songs tab colours (tag text such as "Slowed", and the Shuffle all button) could differ from row to row. They now always follow the live theme.
+- New: songs saved from a video show a small **VIDEO** pill under their duration in the Songs list.
+
 ## 1.27.0
 - New: YouTube search shows the best match as a **Top result** card at the top (cover, title, artist, Play button). Artists, albums and playlists come next, then the rest of the songs.
 - New: a small **VIDEO** pill on results that are music videos or uploads, so you can tell them from audio tracks.

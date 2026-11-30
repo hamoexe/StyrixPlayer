@@ -518,6 +518,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     }
 
     private void prepareMorphCore() {
+        androidx.fragment.app.Fragment settlePf = getSupportFragmentManager().findFragmentById(R.id.player_sheet);
+        if (settlePf instanceof PlayerFragment) ((PlayerFragment) settlePf).settleLyrics();
         sheetContent = sheet.findViewById(R.id.player_content);
         miniH = miniPlayer.getHeight() > 0 ? miniPlayer.getHeight() : dp(75);
         ViewGroup.LayoutParams lp = miniPlayer.getLayoutParams();
@@ -616,7 +618,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 big.setVisibility(View.INVISIBLE);
                 bigHidden = true;
             } else if (bigHidden) {
-                big.setVisibility(View.VISIBLE);
+                androidx.fragment.app.Fragment pf = getSupportFragmentManager().findFragmentById(R.id.player_sheet);
+                boolean show = !(pf instanceof PlayerFragment) || ((PlayerFragment) pf).coverShouldShow();
+                big.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
                 bigHidden = false;
                 View sh = sheet.findViewById(R.id.art_shadow);
                 if (sh != null) sh.setAlpha(1f); // matches the flying cover's shadow exactly
@@ -1154,6 +1158,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private void showTab(int t) {
         tab = t;
         if (t == 0) showLibrarySongs();   // songs saved or edited since the list was built
+        if (AmbientTheme.active(this)) buttonPainter.onPalette(AmbientTheme.current());   // buttons never keep an old cover's colour
         View[] pages = {pageSongs, pageFavorites, pagePlaylists, pageYoutube};
         RecyclerView[] lists = {listSongs, listFavs, listPlaylists, listYt};
         for (int i = 0; i < pages.length; i++) {

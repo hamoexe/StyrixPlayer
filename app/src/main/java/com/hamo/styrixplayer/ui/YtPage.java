@@ -507,7 +507,7 @@ final class YtPage {
     }
 
     /** The small "VIDEO" pill under a result that is a music video / upload and not an audio track. */
-    private static void videoPill(TextView tv) {
+    static void videoPill(TextView tv) {
         android.content.Context c = tv.getContext();
         float d = c.getResources().getDisplayMetrics().density;
         int fill = com.google.android.material.color.MaterialColors.getColor(tv,

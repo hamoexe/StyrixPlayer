@@ -682,6 +682,38 @@ public class PlayerFragment extends Fragment {
         }, 600);
     }
 
+    /** True while the big cover is meant to be on screen (not under the lyrics, not replaced by the video). */
+    public boolean coverShouldShow() {
+        return !lyricsOpen && !videoOn;
+    }
+
+    /**
+     * Snaps every cover / lyrics view to its final state. Called when the sheet starts closing or
+     * opening so a half-finished fade can never leave the lyrics drawn over the cover.
+     */
+    public void settleLyrics() {
+        if (art == null || artShadow == null || lyricsView == null) return;
+        art.animate().cancel();
+        artShadow.animate().cancel();
+        lyricsView.animate().cancel();
+        final boolean cover = coverShouldShow();
+        art.setAlpha(1f);
+        artShadow.setAlpha(1f);
+        if (cover) {
+            float rest = controller != null && !controller.isPlaying() ? 0.9f : 1f;
+            art.setScaleX(rest);
+            art.setScaleY(rest);
+            artShadow.setScaleX(rest);
+            artShadow.setScaleY(rest);
+        }
+        art.setVisibility(cover ? View.VISIBLE : View.INVISIBLE);
+        artShadow.setVisibility(cover ? View.VISIBLE : View.INVISIBLE);
+        if (!videoOn) {
+            lyricsView.setAlpha(1f);
+            lyricsView.setVisibility(lyricsOpen ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void setLyricsOpen(boolean open, boolean animate) {
         refreshPanel();
         lyricsOpen = open;
@@ -692,7 +724,7 @@ public class PlayerFragment extends Fragment {
         artShadow.animate().cancel();
         lyricsView.animate().cancel();
         applyVideoLayout(animate && videoOn);   // sets the end state; the fade below starts from it
-        setMiniCover(open && !videoOn, animate);
+        setMiniCover(open || videoOn, animate);
         if (animate && !videoOn) {
             // Plain cross-fade. No layout transition: a TransitionManager pass over the whole page made
             // the title, seek bar and buttons fly up and drop back while the cover and lyrics swapped.
@@ -756,7 +788,7 @@ public class PlayerFragment extends Fragment {
             return;
         }
         miniAnim = ValueAnimator.ofFloat(miniP, to);
-        miniAnim.setDuration(show ? 320 : 220);
+        miniAnim.setDuration(show ? 320 : 300);
         miniAnim.setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0f, 0.2f, 1f));
         miniAnim.addUpdateListener(a -> applyMini((float) a.getAnimatedValue()));
         miniAnim.start();
@@ -772,8 +804,8 @@ public class PlayerFragment extends Fragment {
         lp.setMarginEnd(Math.round(14 * d * p));
         miniArt.setLayoutParams(lp);
         miniArt.setAlpha(p);
-        miniArt.setScaleX(0.8f + 0.2f * p);
-        miniArt.setScaleY(0.8f + 0.2f * p);
+        miniArt.setScaleX(0.5f + 0.5f * p);
+        miniArt.setScaleY(0.5f + 0.5f * p);
     }
 
     /** Looks the song up (cache first, then LRCLIB) and hands the result to the view. */
@@ -1325,7 +1357,7 @@ private void reloadFromNetwork(long id) {
         boolean want = videoPref && vid != null;
         if (want != videoOn) {
             videoOn = want;
-            setMiniCover(lyricsOpen && !videoOn, animate);
+            setMiniCover(want || lyricsBeforeVideo, animate);
             videoBox.animate().cancel();
             art.animate().cancel();
             artShadow.animate().cancel();
@@ -1463,18 +1495,9 @@ private void reloadFromNetwork(long id) {
             art.setLayoutParams(ap);
             art.animate().cancel();
             artShadow.setVisibility(View.INVISIBLE);
-            if (!showLyr) {
-                boolean wasHidden = art.getVisibility() != View.VISIBLE;
-                art.setVisibility(View.VISIBLE);
-                if (animate && (wasHidden || resized)) {
-                    popIn(art);
-                } else {
-                    art.setAlpha(1f);
-                }
-            } else {
-                art.setVisibility(View.INVISIBLE);
-                art.setAlpha(1f);
-            }
+            // no big cover in video mode: the small one next to the title is enough
+            art.setVisibility(View.INVISIBLE);
+            art.setAlpha(1f);
         } else if (ap.width != ViewGroup.LayoutParams.MATCH_PARENT || ap.gravity != -1 || ap.topMargin != 0) {
             ap.width = ViewGroup.LayoutParams.MATCH_PARENT;
             ap.gravity = -1;

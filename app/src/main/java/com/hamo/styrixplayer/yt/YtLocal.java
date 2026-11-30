@@ -58,6 +58,15 @@ public final class YtLocal {
         return null;
     }
 
+    /** Ids of the songs on the phone that were saved from a YouTube video (they have a video to show). */
+    public static java.util.Set<Long> videoSongIds(Context c) {
+        java.util.HashSet<Long> out = new java.util.HashSet<>();
+        for (Map.Entry<String, ?> e : sp(c).getAll().entrySet()) {
+            if (e.getValue() instanceof Long) out.add((Long) e.getValue());
+        }
+        return out;
+    }
+
     /** Uri of an offline copy found earlier, or null. Safe to call from the player thread. */
     @Nullable
     public static Uri localUri(String videoId) {
