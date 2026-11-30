@@ -88,6 +88,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private final ColorDrawable sheetBacking = new ColorDrawable(0);
     private float miniArtX, miniArtY, miniArtSize, bigArtX, bigArtY, bigArtSize, ghostBase;
     private float ghostRadius;
+    private boolean morphSmall;            // the flying cover is the small one next to the title (lyrics / video open)
+    private View hiddenReal;
     private View morphBig;                 // the real cover; measured live so the flying one lands exactly on it
     private final OnBackPressedCallback sheetBack = new OnBackPressedCallback(false) {
         @Override
@@ -528,7 +530,17 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
         morphOk = false;
         morphBig = null;
+        morphSmall = false;
         View big = sheet.findViewById(R.id.art);
+        if (big != null && (big.getWidth() <= 0 || big.getVisibility() != View.VISIBLE)) {
+            // lyrics or video are open: the big cover is gone, so the small one next to the title flies down
+            View small = sheet.findViewById(R.id.mini_art);
+            if (small != null && small.getWidth() > 0 && small.getVisibility() == View.VISIBLE
+                    && small.getAlpha() > 0.5f) {
+                big = small;
+                morphSmall = true;
+            }
+        }
         if (big == null || big.getWidth() <= 0 || big.getVisibility() != View.VISIBLE
                 || miniPlayer.getVisibility() != View.VISIBLE || miniArt.getWidth() <= 0
                 || sheet.getHeight() <= 0) {
@@ -613,15 +625,20 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             if (c == branch) c.setVisibility(View.VISIBLE);
         }
         // hide just the cover (not its whole frame) so the shadow can build up under the landing cover
-        if (big != null) {
-            if (hideReal) {
-                big.setVisibility(View.INVISIBLE);
-                bigHidden = true;
-            } else if (bigHidden) {
+        if (hideReal && morphBig != null) {
+            hiddenReal = morphBig;
+            hiddenReal.setVisibility(View.INVISIBLE);
+            bigHidden = true;
+        } else if (bigHidden) {
+            bigHidden = false;
+            View real = hiddenReal;
+            hiddenReal = null;
+            if (real != null && real.getId() == R.id.mini_art) {
+                real.setVisibility(View.VISIBLE);      // the small cover is shown whenever it was flying
+            } else if (big != null) {
                 androidx.fragment.app.Fragment pf = getSupportFragmentManager().findFragmentById(R.id.player_sheet);
                 boolean show = !(pf instanceof PlayerFragment) || ((PlayerFragment) pf).coverShouldShow();
                 big.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
-                bigHidden = false;
                 View sh = sheet.findViewById(R.id.art_shadow);
                 if (sh != null) sh.setAlpha(1f); // matches the flying cover's shadow exactly
             }
@@ -735,7 +752,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             bigArtX = la[0] - lb[0];
             bigArtY = la[1] - lb[1] - sheet.getTranslationY();
             bigArtSize = morphBig.getWidth() * morphBig.getScaleX();
-            endRadius = dp(32) * morphBig.getScaleX();
+            endRadius = dp(morphSmall ? 16 : 32) * morphBig.getScaleX();
         }
         float size = lerp(miniArtSize, bigArtSize, p);
         float s = size / ghostBase;

@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.27.3
+- Fixed: closing (or opening) the player while the lyrics or the video are on now moves the small cover next to the title down into the mini player, the same way the big cover does. Before, it just disappeared.
+
 ## 1.27.2
 - Fixed: the **VIDEO** pill now also shows in YouTube Home, Liked songs, playlists and queues. Those lists don't carry a "Video" label, so the app now reads the video type YouTube attaches to each item.
 
