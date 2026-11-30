@@ -35,6 +35,8 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
 
     @Nullable private String playingId;
     private boolean colorsReady;
+    private java.util.Set<Long> videoIds;
+    private long videoIdsAt;
     private int activeColor, normalColor;
 
     public SongAdapter(List<Song> songs, OnSongClick listener, OnSongLongClick longListener) {
@@ -59,6 +61,12 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         return w;
     }
 
+    private int liveAccent(View v) {
+        AmbientTheme.Palette p = AmbientTheme.active(v.getContext()) ? AmbientTheme.current() : null;
+        return p != null ? p.accent
+                : MaterialColors.getColor(v, com.google.android.material.R.attr.colorPrimary, activeColor);
+    }
+
     private RecyclerView attachedTo;
     private final AmbientTheme.Listener paletteListener = p -> {
         RecyclerView rv = attachedTo;
@@ -66,6 +74,8 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         for (int i = 0; i < rv.getChildCount(); i++) {
             View c = rv.getChildAt(i);
             if (c.getBackground() instanceof Wash) ((Wash) c.getBackground()).setColor(p.soft);
+            TextView tg = c.findViewById(R.id.song_tags);
+            if (tg != null) tg.setTextColor(p.accent);
         }
     };
 
@@ -110,7 +120,11 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         boolean playing = String.valueOf(s.id).equals(playingId);
 
         h.title.setText(s.cleanTitle);
-        h.title.setTextColor(playing ? activeColor : normalColor);
+        // colours are read live at every bind: rows inflated at different moments used to keep whatever
+        // palette was active then, so neighbouring rows ended up in different colours
+        final int accent = liveAccent(h.itemView);
+        h.title.setTextColor(playing ? accent : MaterialColors.getColor(h.itemView,
+                com.google.android.material.R.attr.colorOnSurface, normalColor));
         // the playing row gets a real color wash (primary container follows the cover live)
         if (playing) h.itemView.setBackground(wash(h.itemView));
         else h.itemView.setBackgroundResource(R.drawable.bg_song_row);
@@ -119,7 +133,19 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         h.subtitle.setText(songLine(s));
         String tags = s.tagsText();
         h.tags.setText(tags);
+        h.tags.setTextColor(accent);
         h.tags.setVisibility(tags.isEmpty() ? View.GONE : View.VISIBLE);
+        long now = System.currentTimeMillis();
+        if (videoIds == null || now - videoIdsAt > 3000) {
+            videoIds = com.hamo.styrixplayer.yt.YtLocal.videoSongIds(h.itemView.getContext());
+            videoIdsAt = now;
+        }
+        if (videoIds.contains(s.id)) {
+            YtPage.videoPill(h.video);
+            h.video.setVisibility(View.VISIBLE);
+        } else {
+            h.video.setVisibility(View.GONE);
+        }
         h.duration.setText(formatTime(s.durationMs));
         ArtLoader.load(h.itemView.getContext(), s, h.art, 144);
 
@@ -164,7 +190,7 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
 
     static class Holder extends RecyclerView.ViewHolder {
         final ImageView art;
-        final TextView title, subtitle, tags, duration;
+        final TextView title, subtitle, tags, duration, video;
 
         Holder(View v) {
             super(v);
@@ -173,6 +199,7 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
             subtitle = v.findViewById(R.id.song_subtitle);
             tags = v.findViewById(R.id.song_tags);
             duration = v.findViewById(R.id.song_duration);
+            video = v.findViewById(R.id.song_video);
         }
     }
 }
