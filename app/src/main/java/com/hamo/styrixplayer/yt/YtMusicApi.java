@@ -929,7 +929,7 @@ public final class YtMusicApi {
         if (fixed != null) dur = parseDuration(fixed.trim());
         if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
         YtTrack tr = new YtTrack(videoId, title, m.artist(), album, dur, thumb);
-        tr.video = m.video;
+        tr.video = m.video || isVideoType(typeOf(p(r, "overlay")));   // playlists / liked songs have no "Video" label, only the type
         return YtItem.song(tr);
     }
 
@@ -965,7 +965,9 @@ public final class YtMusicApi {
             m.read(runs);
             String artist = m.artists.isEmpty() ? sub.toString() : join(m.artists);
             if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
-            return YtItem.song(new YtTrack(videoId, title, artist, m.album, 0, thumb));
+            YtTrack tt = new YtTrack(videoId, title, artist, m.album, 0, thumb);
+            tt.video = m.video || isVideoType(typeOf(r.opt("navigationEndpoint")));
+            return YtItem.song(tt);
         }
         String browseId = s(r, "navigationEndpoint", "browseEndpoint", "browseId");
         if (browseId == null || browseId.startsWith("UC")) return null;
@@ -989,6 +991,8 @@ public final class YtMusicApi {
         }
         String thumb = bestThumb(p(r, "thumbnail", "thumbnails"));
         if (thumb == null) thumb = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
-        return YtItem.song(new YtTrack(videoId, title, m.artist(), m.album, dur, thumb));
+        YtTrack pt = new YtTrack(videoId, title, m.artist(), m.album, dur, thumb);
+        pt.video = isVideoType(typeOf(r.opt("navigationEndpoint")));
+        return YtItem.song(pt);
     }
 }

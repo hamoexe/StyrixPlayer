@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.27.2
+- Fixed: the **VIDEO** pill now also shows in YouTube Home, Liked songs, playlists and queues. Those lists don't carry a "Video" label, so the app now reads the video type YouTube attaches to each item.
+
 ## 1.27.1
 - Fixed: opening the lyrics and then closing the player before the animation finished left the lyrics drawn on top of the cover. The player now settles to the right state the moment it starts to close or open.
 - Changed: the small cover next to the title now also shrinks and fades when the lyrics close, and it is used in video mode too. The big cover under the video is gone, so the space goes to the lyrics.
