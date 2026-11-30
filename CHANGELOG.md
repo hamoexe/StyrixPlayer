@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.27.4
+- Fixed: the small cover flew down far ahead of the player when it was closed with the lyrics on. It now rides down with the player and only glides into the mini player's cover at the very end.
+
 ## 1.27.3
 - Fixed: closing (or opening) the player while the lyrics or the video are on now moves the small cover next to the title down into the mini player, the same way the big cover does. Before, it just disappeared.
 

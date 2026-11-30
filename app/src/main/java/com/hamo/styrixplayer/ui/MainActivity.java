@@ -759,7 +759,16 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         morphArt.setScaleX(s);
         morphArt.setScaleY(s);
         morphArt.setTranslationX(lerp(miniArtX, bigArtX, p));
-        morphArt.setTranslationY(lerp(miniArtY, bigArtY, p));
+        if (morphSmall) {
+            // the small cover belongs to the title row, so it rides down with the sheet itself and only
+            // glides into the mini player's cover over the last stretch (no racing ahead of the sheet)
+            float follow = sheet.getTranslationY() + bigArtY;
+            float w = clamp01((0.3f - p) / 0.3f);
+            w = w * w * (3f - 2f * w);
+            morphArt.setTranslationY(lerp(follow, miniArtY, w));
+        } else {
+            morphArt.setTranslationY(lerp(miniArtY, bigArtY, p));
+        }
         ghostRadius = lerp(dp(16), endRadius, p) / s;   // 16dp mini cover to the player's 32dp cover
         morphArt.invalidateOutline();
         // the shadow flies with the cover and grows as it lands (bitmap is 1.15x the cover, nudged down)
