@@ -760,12 +760,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         morphArt.setScaleY(s);
         morphArt.setTranslationX(lerp(miniArtX, bigArtX, p));
         if (morphSmall) {
-            // the small cover belongs to the title row, so it rides down with the sheet itself and only
-            // glides into the mini player's cover over the last stretch (no racing ahead of the sheet)
-            float follow = sheet.getTranslationY() + bigArtY;
-            float w = clamp01((0.3f - p) / 0.3f);
-            w = w * w * (3f - 2f * w);
-            morphArt.setTranslationY(lerp(follow, miniArtY, w));
+            // the small cover belongs to the title row, so it rides down with the sheet itself and stops
+            // at the mini player's cover (it never goes below it, even though the title row does)
+            morphArt.setTranslationY(Math.min(sheet.getTranslationY() + bigArtY, miniArtY));
         } else {
             morphArt.setTranslationY(lerp(miniArtY, bigArtY, p));
         }
