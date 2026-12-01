@@ -618,6 +618,44 @@ public final class YtMusicApi {
         return "1." + f.format(new Date(System.currentTimeMillis() - 3L * 24 * 3600 * 1000)) + ".01.00";
     }
 
+    /** What YouTube Music would complete the text to (the guesses shown while typing). */
+    public static List<String> suggestions(Context c, String input) throws IOException {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONObject body = baseBody(SEARCH_CLIENT_VERSION).put("input", input);
+            JSONObject r = post(c, "music/get_search_suggestions", body, null, true);
+            JSONArray sections = r.optJSONArray("contents");
+            if (sections == null) return out;
+            for (int i = 0; i < sections.length(); i++) {
+                JSONObject sec = sections.getJSONObject(i).optJSONObject("searchSuggestionsSectionRenderer");
+                JSONArray rows = sec == null ? null : sec.optJSONArray("contents");
+                if (rows == null) continue;
+                for (int k = 0; k < rows.length(); k++) {
+                    JSONObject row = rows.getJSONObject(k).optJSONObject("searchSuggestionRenderer");
+                    if (row == null) continue;
+                    String q = null;
+                    JSONObject ep = row.optJSONObject("navigationEndpoint");
+                    JSONObject se = ep == null ? null : ep.optJSONObject("searchEndpoint");
+                    if (se != null) q = se.optString("query", null);
+                    if (q == null || q.isEmpty()) {
+                        JSONArray runs = row.optJSONObject("suggestion") == null ? null
+                                : row.getJSONObject("suggestion").optJSONArray("runs");
+                        StringBuilder sb = new StringBuilder();
+                        if (runs != null) {
+                            for (int j = 0; j < runs.length(); j++) sb.append(runs.getJSONObject(j).optString("text"));
+                        }
+                        q = sb.toString();
+                    }
+                    q = q == null ? "" : q.trim();
+                    if (!q.isEmpty() && !out.contains(q)) out.add(q);
+                }
+            }
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+        return out;
+    }
+
     private static JSONObject baseBody() throws JSONException {
         return baseBody(clientVersion());
     }

@@ -3,6 +3,18 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.28.0
+- New: search suggestions. While you type in the YouTube search box, a list of guesses (from YouTube Music) drops down; tap one to search it. With an empty box it shows your last 8 searches.
+
+## 1.27.8
+- Fixed: the small cover dipped down and jumped back up near the mini player when opening or closing the player. It now follows one smooth path from the mini player's cover to its place beside the title.
+
+## 1.27.7
+- Fixed: the small cover snagged (a change of speed) in the middle of opening and closing the player. Its path now blends smoothly with no hard switch.
+
+## 1.27.6
+- Fixed: the small cover now moves smoothly for the whole open and close, instead of waiting at the mini player and then snapping into place (or dropping fast and then sitting still while the player closes).
+
 ## 1.27.5
 - Fixed: when closing the player with the lyrics on, the small cover slid below the mini player and sat on the bottom bar. It now stops exactly on the mini player's cover.
 

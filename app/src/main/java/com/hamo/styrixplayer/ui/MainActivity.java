@@ -762,7 +762,11 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         if (morphSmall) {
             // the small cover belongs to the title row, so it rides down with the sheet itself and stops
             // at the mini player's cover (it never goes below it, even though the title row does)
-            morphArt.setTranslationY(Math.min(sheet.getTranslationY() + bigArtY, miniArtY));
+            // One monotone curve of the sheet's progress: half straight line, half smoothstep. It never
+            // depends on where the sheet currently is, so it can't overshoot or turn around (the earlier
+            // versions that followed the sheet's position went down and back up, a visible double jump).
+            float q = 0.5f * p + 0.5f * (p * p * (3f - 2f * p));
+            morphArt.setTranslationY(lerp(miniArtY, bigArtY, q));
         } else {
             morphArt.setTranslationY(lerp(miniArtY, bigArtY, p));
         }
