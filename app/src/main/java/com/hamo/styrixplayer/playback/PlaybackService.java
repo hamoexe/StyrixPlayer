@@ -92,6 +92,12 @@ public class PlaybackService extends MediaSessionService {
     private int ytRetries;
 
     private final Player.Listener playerListener = new Player.Listener() {
+        @Override
+        public void onAudioSessionIdChanged(int audioSessionId) {
+            EqEngine.attach(PlaybackService.this, audioSessionId);
+        }
+
+
         /**
          * A stream that dies mid-song (expired or refused link, dropped connection) is retried
          * from the same spot with a fresh link; after three tries the song is skipped.
@@ -379,6 +385,7 @@ public class PlaybackService extends MediaSessionService {
                 .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
                 .build();
         player.addListener(playerListener);
+        EqEngine.attach(this, player.getAudioSessionId());
 
         // Tapping the notification opens the full-screen player
         PendingIntent openPlayer = PendingIntent.getActivity(
@@ -438,6 +445,7 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         instance = null;
+        EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);
         if (player != null) {

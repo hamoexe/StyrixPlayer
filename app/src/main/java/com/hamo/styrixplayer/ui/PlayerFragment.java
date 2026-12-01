@@ -563,6 +563,7 @@ public class PlayerFragment extends Fragment {
             Prefs.setBool(ctx(), Prefs.KEEP_PITCH, !checked);
             if (controller != null) applySpeed(controller.getPlaybackParameters().speed);
         });
+        findViewById(R.id.btn_equalizer).setOnClickListener(v -> EqualizerDialog.show(ctx()));
         findViewById(R.id.btn_metadata).setOnClickListener(v -> {
             long id = currentSongId();
             if (id < 0) return;
@@ -1272,6 +1273,7 @@ private void reloadFromNetwork(long id) {
         tonal(btnQueue, p);
         tonal(btnSleep, p);
         tonal((MaterialButton) view.findViewById(R.id.btn_metadata), p);
+        tonal((MaterialButton) view.findViewById(R.id.btn_equalizer), p);
         MaterialButton reset = view.findViewById(R.id.btn_speed_reset);
         if (reset != null) {
             reset.setTextColor(p.accent);
