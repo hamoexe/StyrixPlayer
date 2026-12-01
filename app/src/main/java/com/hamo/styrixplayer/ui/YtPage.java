@@ -10,7 +10,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ListPopupWindow;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
@@ -68,6 +70,11 @@ final class YtPage {
     private final Deque<String[]> stack = new ArrayDeque<>(); // {browseId, title}
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService sugIo = Executors.newSingleThreadExecutor();   // guesses never wait behind a page load
+    @Nullable private ListPopupWindow sugPopup;
+    private Runnable sugTask;
+    private int sugGen;
+    private boolean sugSkip;                                                  // text set by us, don't suggest again
 
     private final TabLayout tabs;
     private final EditText searchInput;
@@ -134,6 +141,7 @@ final class YtPage {
         });
 
         setupSearchBox(context);
+        setupSuggestions(context);
         signIn.setOnClickListener(v -> host.launchLogin());
         retry.setOnClickListener(v -> load());
         pull.setOnRefreshListener(this::load);
@@ -228,8 +236,148 @@ final class YtPage {
         signIn.setVisibility(root && !YtAuth.isSignedIn(app) ? View.VISIBLE : View.GONE);
     }
 
+    private static final String RECENT_PREF = "yt_recent_searches";
+
+    private List<String> recents() {
+        List<String> out = new ArrayList<>();
+        String raw = app.getSharedPreferences("yt_search", Context.MODE_PRIVATE).getString(RECENT_PREF, "");
+        for (String s : raw.split("\n")) if (!s.trim().isEmpty()) out.add(s.trim());
+        return out;
+    }
+
+    private void saveRecent(String q) {
+        if (q.isEmpty()) return;
+        List<String> all = recents();
+        all.remove(q);
+        all.add(0, q);
+        while (all.size() > 8) all.remove(all.size() - 1);
+        app.getSharedPreferences("yt_search", Context.MODE_PRIVATE).edit()
+                .putString(RECENT_PREF, android.text.TextUtils.join("\n", all)).apply();
+    }
+
+    /** Guesses under the search box while typing (your recent searches when it is empty). */
+    private void setupSuggestions(Context context) {
+        searchInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+
+            @Override
+            public void afterTextChanged(android.text.Editable e) {
+                if (sugSkip) return;
+                scheduleSuggestions(e.toString().trim());
+            }
+        });
+        searchInput.setOnFocusChangeListener((v, focused) -> {
+            if (focused && currentTab == TAB_SEARCH && stack.isEmpty()
+                    && searchInput.getText().toString().trim().isEmpty()) {
+                scheduleSuggestions("");
+            } else if (!focused) {
+                dismissSuggestions();
+            }
+        });
+    }
+
+    private void scheduleSuggestions(String text) {
+        if (sugTask != null) main.removeCallbacks(sugTask);
+        final int gen = ++sugGen;
+        if (currentTab != TAB_SEARCH || !stack.isEmpty() || !searchInput.hasFocus()) {
+            dismissSuggestions();
+            return;
+        }
+        if (text.isEmpty()) {
+            showSuggestions(recents(), true);
+            return;
+        }
+        sugTask = () -> sugIo.execute(() -> {
+            List<String> got;
+            try {
+                got = YtMusicApi.suggestions(app, text);
+            } catch (Exception e) {
+                return;   // no guesses is fine, the search itself still works
+            }
+            final List<String> list = got;
+            main.post(() -> {
+                if (gen == sugGen) showSuggestions(list, false);
+            });
+        });
+        main.postDelayed(sugTask, 220);
+    }
+
+    private void showSuggestions(List<String> list, boolean recent) {
+        if (list.isEmpty() || !searchInput.hasFocus() || currentTab != TAB_SEARCH) {
+            dismissSuggestions();
+            return;
+        }
+        final Context ctx = searchInput.getContext();
+        final float d = ctx.getResources().getDisplayMetrics().density;
+        final int ink = com.google.android.material.color.MaterialColors.getColor(searchInput,
+                com.google.android.material.R.attr.colorOnSurface);
+        final int soft = com.google.android.material.color.MaterialColors.getColor(searchInput,
+                com.google.android.material.R.attr.colorOnSurfaceVariant);
+        final int surface = com.google.android.material.color.MaterialColors.getColor(searchInput,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF2B2B2B);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(ctx, 0, list) {
+            @NonNull
+            @Override
+            public View getView(int position, @Nullable View convert, @NonNull ViewGroup parent) {
+                TextView t = convert instanceof TextView ? (TextView) convert : new TextView(ctx);
+                t.setText(getItem(position));
+                t.setTextColor(ink);
+                t.setTextSize(16);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                t.setMinHeight((int) (48 * d));
+                t.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
+                android.graphics.drawable.Drawable ic = ctx.getDrawable(R.drawable.ic_search);
+                if (ic != null) {
+                    ic = ic.mutate();
+                    ic.setTint(soft);
+                    ic.setBounds(0, 0, (int) (20 * d), (int) (20 * d));
+                    t.setCompoundDrawablesRelative(ic, null, null, null);
+                    t.setCompoundDrawablePadding((int) (14 * d));
+                }
+                return t;
+            }
+        };
+        if (sugPopup == null) {
+            sugPopup = new ListPopupWindow(ctx);
+            sugPopup.setAnchorView(searchInput);
+            sugPopup.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NEEDED);   // keyboard stays open
+            sugPopup.setOnItemClickListener((p, v, pos, id) -> {
+                Object o = p.getItemAtPosition(pos);
+                if (o == null) return;
+                sugSkip = true;
+                searchInput.setText(o.toString());
+                searchInput.setSelection(searchInput.length());
+                sugSkip = false;
+                dismissSuggestions();
+                InputMethodManager imm = ctx.getSystemService(InputMethodManager.class);
+                if (imm != null) imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+                load();
+            });
+        }
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(surface);
+        bg.setCornerRadius(20 * d);
+        sugPopup.setBackgroundDrawable(bg);
+        sugPopup.setAdapter(ad);
+        sugPopup.setWidth(searchInput.getWidth());
+        sugPopup.setHeight(Math.min((int) (48 * d) * list.size() + (int) (8 * d), (int) (330 * d)));
+        if (!sugPopup.isShowing()) sugPopup.show();
+        else sugPopup.show();   // refreshes the size and the rows
+        if (sugPopup.getListView() != null) sugPopup.getListView().setVerticalScrollBarEnabled(false);
+    }
+
+    private void dismissSuggestions() {
+        if (sugTask != null) main.removeCallbacks(sugTask);
+        sugGen++;
+        if (sugPopup != null && sugPopup.isShowing()) sugPopup.dismiss();
+    }
+
     private void load() {
         loadedOnce = true;
+        dismissSuggestions();
         final int gen = ++generation;
         final boolean signedIn = YtAuth.isSignedIn(app);
         final String query = searchInput.getText().toString().trim();
@@ -244,6 +392,8 @@ final class YtPage {
             show(new ArrayList<>(), new HashMap<>(), "Type a song or artist and press search.");
             return;
         }
+
+        if (browseId == null && tab == TAB_SEARCH) saveRecent(query);
 
         emptyBox.setVisibility(View.GONE);
         if (!pull.isRefreshing()) {
