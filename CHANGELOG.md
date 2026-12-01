@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.29.0
+- New: **Equalizer** for all your music (local, downloaded and streamed). Open the player's quick settings (the sliders icon, top right) and tap Equalizer: on/off switch, presets (Flat, Bass, Treble, Vocal, Rock, Pop, Electronic, Classical), one slider per band and a bass boost. Settings are saved and come back after a restart.
+
 ## 1.28.0
 - New: search suggestions. While you type in the YouTube search box, a list of guesses (from YouTube Music) drops down; tap one to search it. With an empty box it shows your last 8 searches.
 
