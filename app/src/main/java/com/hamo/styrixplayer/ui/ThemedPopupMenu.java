@@ -27,16 +27,6 @@ final class ThemedPopupMenu {
     private final PopupMenu holder; // only used as a ready-made Menu
     private PopupMenu.OnMenuItemClickListener listener;
 
-    /** Where the finger last touched (screen coordinates) and when, so a long-press menu opens at that row. */
-    static float touchX, touchY;
-    static long touchAt;
-
-    static void rememberTouch(android.view.MotionEvent e) {
-        touchX = e.getRawX();
-        touchY = e.getRawY();
-        touchAt = android.os.SystemClock.uptimeMillis();
-    }
-
     ThemedPopupMenu(Context context, View anchor) {
         this.context = context;
         this.anchor = anchor;
@@ -114,12 +104,10 @@ final class ThemedPopupMenu {
         anchor.getLocationOnScreen(at);
         int right = Math.min(at[0] + anchor.getWidth(), vis.right) - margin;
         int x = Math.max(vis.left + margin, right - w);
-        // open next to the finger when it just touched this row, else just under the row
-        boolean fresh = android.os.SystemClock.uptimeMillis() - touchAt < 5000
-                && touchY >= at[1] && touchY <= at[1] + anchor.getHeight();
-        int y = fresh ? Math.round(touchY) - (int) (8 * d) : at[1] + anchor.getHeight() - (int) (4 * d);
+        int below = at[1] + anchor.getHeight() - (int) (4 * d);
+        int y = below;
         if (y + h > vis.bottom - margin) {
-            int above = (fresh ? Math.round(touchY) + (int) (8 * d) : at[1] + (int) (4 * d)) - h;
+            int above = at[1] - h + (int) (4 * d);
             y = above >= vis.top + margin ? above : Math.max(vis.top + margin, vis.bottom - margin - h);
         }
         window.showAtLocation(anchor.getRootView(), Gravity.NO_GRAVITY, x, y);

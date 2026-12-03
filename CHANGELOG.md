@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.30.2
+- Fixed: the long-press menu on a song ("Play next", "Add to queue", ...) ran off the right edge of the screen and could be cut at the bottom. It now always sits fully on screen, just inside the row's right edge, and opens above the row when there is no room below.
+
 ## 1.30.1
 - Changed: the reverb is now a full studio-style reverb with six controls: Wet, Stereo width, High freq damping, Room size, Pre-delay (0-250 ms) and Low freq cut (20-1000 Hz). It is about twice as strong as before, and Room size now changes the size of the room itself, up to a huge hall with a tail of several seconds.
 
