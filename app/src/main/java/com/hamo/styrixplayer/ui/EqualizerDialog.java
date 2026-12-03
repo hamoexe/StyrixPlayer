@@ -1,6 +1,7 @@
 package com.hamo.styrixplayer.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -33,6 +34,9 @@ final class EqualizerDialog {
     private TextView bassValue;
     private ChipGroup presets;
     private boolean updating;
+    private final List<Slider> sliders = new ArrayList<>();
+    private final List<Chip> chips = new ArrayList<>();
+    private MaterialSwitch master;
 
     private EqualizerDialog(Context ctx) {
         this.ctx = ctx;
@@ -41,8 +45,10 @@ final class EqualizerDialog {
 
     static void show(Context ctx) {
         EqualizerDialog e = new EqualizerDialog(ctx);
+        View content = e.build();
+        e.paint();
         new ThemedDialogBuilder(ctx)
-                .setView(e.build())
+                .setView(content)
                 .setPositiveButton("Done", null)
                 .create()
                 .show();
@@ -75,6 +81,7 @@ final class EqualizerDialog {
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         MaterialSwitch on = new MaterialSwitch(ctx);
         on.setChecked(EqEngine.isOn(ctx));
+        master = on;
         head.addView(on);
         root.addView(head);
 
@@ -100,6 +107,7 @@ final class EqualizerDialog {
             c.setCheckable(true);
             c.setId(View.generateViewId());
             c.setChecked(EqEngine.PRESET_NAMES[i].equals(current));
+            chips.add(c);
             final int idx = i;
             c.setOnClickListener(v -> {
                 EqEngine.usePreset(ctx, idx);
@@ -136,6 +144,7 @@ final class EqualizerDialog {
             row.addView(val, new LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT));
             root.addView(row);
             bands.add(s);
+            sliders.add(s);
             bandValues.add(val);
         }
 
@@ -146,6 +155,7 @@ final class EqualizerDialog {
             row.setPadding(0, dp(8), 0, 0);
             row.addView(text("Bass boost", 13, soft), new LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
             bassSlider = new Slider(ctx);
+            sliders.add(bassSlider);
             bassSlider.setValueFrom(0);
             bassSlider.setValueTo(100);
             bassSlider.setValue(clamp(EqEngine.bassStrength(ctx) / 10f, 0, 100));
@@ -195,6 +205,7 @@ final class EqualizerDialog {
         top.setPadding(0, dp(6), 0, 0);
         top.addView(text(label, 14, ink), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Slider s = new Slider(ctx);
+        sliders.add(s);
         s.setValueFrom(from);
         s.setValueTo(to);
         s.setValue(clamp(value, from, to));
@@ -211,6 +222,56 @@ final class EqualizerDialog {
         box.addView(top);
         box.addView(s);
         return box;
+    }
+
+    private static ColorStateList csl(int color) {
+        return ColorStateList.valueOf(color);
+    }
+
+    private static int withAlpha(int color, int a) {
+        return (color & 0x00FFFFFF) | (a << 24);
+    }
+
+    /** Colors everything from the live cover palette (or the app's colors when there is none). */
+    private void paint() {
+        final AmbientTheme.Palette p = AmbientTheme.active(ctx) ? AmbientTheme.current() : null;
+        final int accent, onAccent, variant, container, onContainer, text;
+        if (p != null) {
+            accent = p.accent;
+            onAccent = p.onAccent;
+            variant = p.variant;
+            container = p.accentContainer;
+            onContainer = p.onAccentContainer;
+            text = p.text;
+        } else {
+            accent = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorPrimary, 0xFF80CBC4);
+            onAccent = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnPrimary, 0xFF003731);
+            variant = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorSurfaceVariant, 0xFF444444);
+            container = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorSecondaryContainer, 0xFF334F4B);
+            onContainer = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFFFFFFFF);
+            text = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurface, 0xFFFFFFFF);
+        }
+        final int[][] states = {{android.R.attr.state_enabled}, {}};
+        for (Slider s : sliders) {
+            s.setThumbTintList(new ColorStateList(states, new int[]{accent, withAlpha(text, 0x55)}));
+            s.setTrackActiveTintList(new ColorStateList(states, new int[]{accent, withAlpha(text, 0x30)}));
+            s.setTrackInactiveTintList(new ColorStateList(states, new int[]{variant, withAlpha(variant, 0x60)}));
+            s.setHaloTintList(csl(withAlpha(accent, 0x33)));
+        }
+        if (master != null) {
+            final int[][] chk = {{android.R.attr.state_checked}, {}};
+            master.setThumbTintList(new ColorStateList(chk, new int[]{onAccent, withAlpha(text, 0xB0)}));
+            master.setTrackTintList(new ColorStateList(chk, new int[]{accent, variant}));
+            master.setTrackDecorationTintList(new ColorStateList(chk, new int[]{accent, withAlpha(text, 0x70)}));
+        }
+        final int[][] chk = {{android.R.attr.state_checked}, {}};
+        for (Chip c : chips) {
+            c.setChipBackgroundColor(new ColorStateList(chk, new int[]{container, variant}));
+            c.setTextColor(new ColorStateList(chk, new int[]{onContainer, text}));
+            c.setChipStrokeWidth(0f);
+            c.setCheckedIconVisible(false);
+            c.setRippleColor(csl(withAlpha(accent, 0x33)));
+        }
     }
 
     private void setEnabledAll(boolean on) {
