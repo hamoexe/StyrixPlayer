@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.30.3
+- Fixed: the Equalizer and Reverb dialog used old theme colors (red switch, red chips and sliders) instead of the cover colors. Sliders, the switch and the presets now follow the live colors.
+- Fixed: the long-press menu now opens at the row you pressed, next to your finger, and flips above when there is no room below.
+
 ## 1.30.2
 - Fixed: the long-press menu on a song ("Play next", "Add to queue", ...) ran off the right edge of the screen and could be cut at the bottom. It now always sits fully on screen, just inside the row's right edge, and opens above the row when there is no room below.
 
