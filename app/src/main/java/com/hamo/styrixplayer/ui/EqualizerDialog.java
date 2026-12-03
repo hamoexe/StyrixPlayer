@@ -17,12 +17,13 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.LabelFormatter;
 import com.google.android.material.slider.Slider;
 import com.hamo.styrixplayer.playback.EqEngine;
+import com.hamo.styrixplayer.playback.ReverbProcessor;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** The equalizer: on/off, presets, one slider per band and a bass boost. It applies to all music. */
+/** The equalizer (on/off, presets, one slider per band, bass boost) and the reverb. They apply to all music. */
 final class EqualizerDialog {
     private final Context ctx;
     private final float d;
@@ -160,6 +161,13 @@ final class EqualizerDialog {
             root.addView(row);
         }
 
+        // reverb (its own part of the player's audio, independent of the switch above; 0 = off)
+        TextView rvTitle = text("Reverb", 18, ink);
+        rvTitle.setPadding(0, dp(18), 0, 0);
+        root.addView(rvTitle);
+        root.addView(reverbRow("Amount", ReverbProcessor.Settings.mix, ink, soft, v -> ReverbProcessor.Settings.mix = v));
+        root.addView(reverbRow("Room size", ReverbProcessor.Settings.room, ink, soft, v -> ReverbProcessor.Settings.room = v));
+
         on.setOnCheckedChangeListener((b, checked) -> {
             EqEngine.setOn(ctx, checked);
             setEnabledAll(checked);
@@ -169,6 +177,32 @@ final class EqualizerDialog {
         ScrollView sv = new ScrollView(ctx);
         sv.addView(root);
         return sv;
+    }
+
+    private interface Apply {
+        void set(float v);
+    }
+
+    private View reverbRow(String label, float value, int ink, int soft, Apply apply) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text(label, 13, soft), new LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
+        Slider s = new Slider(ctx);
+        s.setValueFrom(0);
+        s.setValueTo(100);
+        s.setValue(clamp(value * 100f, 0, 100));
+        s.setLabelBehavior(LabelFormatter.LABEL_GONE);
+        TextView val = text(Math.round(s.getValue()) + "%", 13, ink);
+        val.setGravity(Gravity.END);
+        s.addOnChangeListener((sl, v, fromUser) -> {
+            val.setText(Math.round(v) + "%");
+            if (!fromUser) return;
+            apply.set(v / 100f);
+            ReverbProcessor.Settings.save(ctx);
+        });
+        row.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(val, new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     private void setEnabledAll(boolean on) {

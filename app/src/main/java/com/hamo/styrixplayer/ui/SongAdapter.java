@@ -153,6 +153,10 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
             int pos = h.getBindingAdapterPosition();
             if (pos != RecyclerView.NO_POSITION) listener.onClick(pos);
         });
+        h.itemView.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) ThemedPopupMenu.rememberTouch(ev);
+            return false;
+        });
         h.itemView.setOnLongClickListener(v -> {
             int pos = h.getBindingAdapterPosition();
             if (pos == RecyclerView.NO_POSITION) return false;

@@ -362,7 +362,8 @@ public class PlaybackService extends MediaSessionService {
                     return com.hamo.styrixplayer.yt.YtLocal.localUri(spec.uri.getSchemeSpecificPart()) == null;
                 });
 
-        // Same audio output as the default one, plus a listener that feeds the visualizer.
+        ReverbProcessor.Settings.load(this);
+        // Same audio output as the default one, plus the reverb and a listener that feeds the visualizer.
         androidx.media3.exoplayer.DefaultRenderersFactory renderers =
                 new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
                     @Override
@@ -373,6 +374,7 @@ public class PlaybackService extends MediaSessionService {
                                 .setEnableFloatOutput(enableFloatOutput)
                                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                                 .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{
+                                        new ReverbProcessor(),
                                         new androidx.media3.exoplayer.audio.TeeAudioProcessor(SpectrumTap.get())})
                                 .build();
                     }
