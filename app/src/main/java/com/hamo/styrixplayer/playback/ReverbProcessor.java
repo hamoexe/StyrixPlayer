@@ -21,21 +21,33 @@ public final class ReverbProcessor extends BaseAudioProcessor {
     /** Saved, live reverb settings shared by the player and the equalizer dialog. */
     public static final class Settings {
         private static final String NAME = "equalizer";
-        public static volatile float mix;     // 0..1, 0 = off
-        public static volatile float room = 0.5f;
+        public static volatile float mix;                 // wet, 0..1, 0 = off
+        public static volatile float room = 0.6f;         // 0..1
+        public static volatile float damping = 0.5f;      // high frequency damping, 0..1
+        public static volatile float width = 1f;          // stereo width, 0..1
+        public static volatile float preDelayMs = 0f;     // 0..250
+        public static volatile float lowCutHz = 100f;     // 20..1000
 
         private Settings() {}
 
         public static void load(Context c) {
             SharedPreferences sp = c.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE);
             mix = sp.getInt("reverb_mix", 0) / 100f;
-            room = sp.getInt("reverb_room", 50) / 100f;
+            room = sp.getInt("reverb_room", 60) / 100f;
+            damping = sp.getInt("reverb_damp", 50) / 100f;
+            width = sp.getInt("reverb_width", 100) / 100f;
+            preDelayMs = sp.getInt("reverb_pre", 0);
+            lowCutHz = sp.getInt("reverb_lowcut", 100);
         }
 
         public static void save(Context c) {
             c.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
                     .putInt("reverb_mix", Math.round(mix * 100f))
-                    .putInt("reverb_room", Math.round(room * 100f)).apply();
+                    .putInt("reverb_room", Math.round(room * 100f))
+                    .putInt("reverb_damp", Math.round(damping * 100f))
+                    .putInt("reverb_width", Math.round(width * 100f))
+                    .putInt("reverb_pre", Math.round(preDelayMs))
+                    .putInt("reverb_lowcut", Math.round(lowCutHz)).apply();
         }
     }
 
@@ -64,7 +76,8 @@ public final class ReverbProcessor extends BaseAudioProcessor {
             int n = size / 2;
             if (scratch.length < n) scratch = new short[n];
             for (int i = 0; i < n; i++) scratch[i] = in.getShort();
-            d.process(scratch, n, mix, Settings.room);
+            d.process(scratch, n, mix, Settings.room, Settings.damping, Settings.width,
+                    Settings.preDelayMs, Settings.lowCutHz);
             for (int i = 0; i < n; i++) out.putShort(scratch[i]);
             while (in.hasRemaining()) out.put(in.get());   // odd trailing byte, never expected
         }

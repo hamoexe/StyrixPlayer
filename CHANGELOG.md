@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.30.1
+- Changed: the reverb is now a full studio-style reverb with six controls: Wet, Stereo width, High freq damping, Room size, Pre-delay (0-250 ms) and Low freq cut (20-1000 Hz). It is about twice as strong as before, and Room size now changes the size of the room itself, up to a huge hall with a tail of several seconds.
+
 ## 1.30.0
 - New: **Reverb** for all your music, in the Equalizer dialog: Amount (0 = off) and Room size. It is built into the app's own audio path, so it sounds the same on every phone and works on local, downloaded and streamed songs.
 
