@@ -165,8 +165,12 @@ final class EqualizerDialog {
         TextView rvTitle = text("Reverb", 18, ink);
         rvTitle.setPadding(0, dp(18), 0, 0);
         root.addView(rvTitle);
-        root.addView(reverbRow("Amount", ReverbProcessor.Settings.mix, ink, soft, v -> ReverbProcessor.Settings.mix = v));
-        root.addView(reverbRow("Room size", ReverbProcessor.Settings.room, ink, soft, v -> ReverbProcessor.Settings.room = v));
+        root.addView(reverbRow("Wet", 0, 100, ReverbProcessor.Settings.mix * 100f, "%", ink, soft, v -> ReverbProcessor.Settings.mix = v / 100f));
+        root.addView(reverbRow("Stereo width", 0, 100, ReverbProcessor.Settings.width * 100f, "%", ink, soft, v -> ReverbProcessor.Settings.width = v / 100f));
+        root.addView(reverbRow("High freq damping", 0, 100, ReverbProcessor.Settings.damping * 100f, "%", ink, soft, v -> ReverbProcessor.Settings.damping = v / 100f));
+        root.addView(reverbRow("Room size", 0, 100, ReverbProcessor.Settings.room * 100f, "%", ink, soft, v -> ReverbProcessor.Settings.room = v / 100f));
+        root.addView(reverbRow("Pre-delay", 0, 250, ReverbProcessor.Settings.preDelayMs, " ms", ink, soft, v -> ReverbProcessor.Settings.preDelayMs = v));
+        root.addView(reverbRow("Low freq cut", 20, 1000, ReverbProcessor.Settings.lowCutHz, " Hz", ink, soft, v -> ReverbProcessor.Settings.lowCutHz = v));
 
         on.setOnCheckedChangeListener((b, checked) -> {
             EqEngine.setOn(ctx, checked);
@@ -183,26 +187,30 @@ final class EqualizerDialog {
         void set(float v);
     }
 
-    private View reverbRow(String label, float value, int ink, int soft, Apply apply) {
-        LinearLayout row = new LinearLayout(ctx);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(text(label, 13, soft), new LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
+    /** A labelled slider on its own line, the value on the right (like a studio reverb). */
+    private View reverbRow(String label, float from, float to, float value, String unit, int ink, int soft, Apply apply) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(ctx);
+        top.setPadding(0, dp(6), 0, 0);
+        top.addView(text(label, 14, ink), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Slider s = new Slider(ctx);
-        s.setValueFrom(0);
-        s.setValueTo(100);
-        s.setValue(clamp(value * 100f, 0, 100));
+        s.setValueFrom(from);
+        s.setValueTo(to);
+        s.setValue(clamp(value, from, to));
         s.setLabelBehavior(LabelFormatter.LABEL_GONE);
-        TextView val = text(Math.round(s.getValue()) + "%", 13, ink);
+        TextView val = text(Math.round(s.getValue()) + unit, 14, soft);
         val.setGravity(Gravity.END);
+        top.addView(val);
         s.addOnChangeListener((sl, v, fromUser) -> {
-            val.setText(Math.round(v) + "%");
+            val.setText(Math.round(v) + unit);
             if (!fromUser) return;
-            apply.set(v / 100f);
+            apply.set(v);
             ReverbProcessor.Settings.save(ctx);
         });
-        row.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(val, new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
-        return row;
+        box.addView(top);
+        box.addView(s);
+        return box;
     }
 
     private void setEnabledAll(boolean on) {
