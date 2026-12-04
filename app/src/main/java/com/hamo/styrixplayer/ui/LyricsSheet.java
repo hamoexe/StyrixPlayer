@@ -46,7 +46,7 @@ final class LyricsSheet {
         void probe(LyricsRepo.ProbeListener l);
     }
 
-    private static final String[] NAMES = {"Local file", "LyricsPlus", "BiniLyrics", "Kugou", "QQ Music", "NetEase", "LRCLIB"};
+    private static final String[] NAMES = {"Local file", "LyricsPlus", "BiniLyrics", "Kugou", "QQ Music", "NetEase", "LRCLIB", "Styrics"};
 
     private final Activity act;
     private final Host host;

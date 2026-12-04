@@ -765,7 +765,10 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             // One monotone curve of the sheet's progress: half straight line, half smoothstep. It never
             // depends on where the sheet currently is, so it can't overshoot or turn around (the earlier
             // versions that followed the sheet's position went down and back up, a visible double jump).
-            float q = 0.5f * p + 0.5f * (p * p * (3f - 2f * p));
+            // 1.31.2: still one monotone curve of p, but a bit steeper near the mini player (slope 1.3 at
+            // p=0, 1.0 at p=1) so that while closing the cover keeps up with the card instead of waiting at
+            // the bottom (1.31.0) or landing early and sitting there (1.31.1)
+            float q = p * (1.3f - 0.3f * p);
             morphArt.setTranslationY(lerp(miniArtY, bigArtY, q));
         } else {
             morphArt.setTranslationY(lerp(miniArtY, bigArtY, p));
