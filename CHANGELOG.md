@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.31.0
+- New: **Styrics**, our own lyrics service (styrics.pages.dev), as a lyrics source. It shows up in the lyrics menu next to the other sources, and the automatic mode now asks it first where it used to ask LRCLIB (and falls back to LRCLIB directly if Styrics can't be reached). It keeps its own cache, so repeat lookups are fast. Word-timed lyrics will come through it later.
+
 ## 1.30.3
 - Fixed: the Equalizer and Reverb dialog used old theme colors (red switch, red chips and sliders) instead of the cover colors. Sliders, the switch and the presets now follow the live colors.
 - Fixed: the long-press menu now opens at the row you pressed, next to your finger, and flips above when there is no room below.

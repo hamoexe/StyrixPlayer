@@ -35,6 +35,9 @@ import java.util.regex.Pattern;
 public final class LyricsRepo {
 
     private static final String BASE = "https://lrclib.net/api/";
+    /** Our own lyrics API (LRCLIB-compatible, with a cache of its own and word-timed lyrics when it has them). */
+    private static final String STYRICS = "https://styrics.pages.dev/api/";
+    private static final ThreadLocal<String> BASE_OVERRIDE = new ThreadLocal<>();
     // LyricsPlus (the server behind the YouLyPlus extension): word-synced lyrics from Apple Music,
     // Musixmatch, QQ etc. Tried first; LRCLIB is the fallback.
     private static final String PLUS = "https://lyricsplus.binimum.org/v2/lyrics/get";
@@ -178,10 +181,10 @@ public final class LyricsRepo {
     // ---------- per-source availability (lyrics menu) ----------
 
     public static final int P_SEARCHING = 0, P_WORD = 1, P_LINE = 2, P_TEXT = 3, P_NONE = 4, P_ERROR = 5, P_SLOW = 6, P_INSTR = 7;
-    public static final String[] SOURCE_KEYS = {"lyricsplus", "binilyrics", "kugou", "qqmusic", "netease", "lrclib"};
+    public static final String[] SOURCE_KEYS = {"lyricsplus", "binilyrics", "kugou", "qqmusic", "netease", "lrclib", "styrics"};
     public static final String LOCAL_KEY = "local";
     /** The file next to the song first, then the online sources. */
-    public static final String[] ALL_KEYS = {"local", "lyricsplus", "binilyrics", "kugou", "qqmusic", "netease", "lrclib"};
+    public static final String[] ALL_KEYS = {"local", "lyricsplus", "binilyrics", "kugou", "qqmusic", "netease", "lrclib", "styrics"};
     private static final Pattern WORD_STAMP_ANY = Pattern.compile("<\\d{1,3}:\\d{1,2}");
     private static final java.util.Map<Long, List<Source>> PROBE_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -479,6 +482,10 @@ public final class LyricsRepo {
             try { return fetchLrclib(title, artist, album, durationMs, relaxed ? CLOSEST : STRICT); }
             catch (IOException | JSONException e) { throw new IOException("LRCLIB: " + e.getMessage()); }
         }
+        if ("styrics".equals(provider)) {
+            try { return fetchStyrics(title, artist, album, durationMs, relaxed ? CLOSEST : STRICT); }
+            catch (IOException | JSONException e) { throw new IOException("Styrics: " + e.getMessage()); }
+        }
         if ("lyricsplus".equals(provider)) {
             try { return fetchPlus(title, artist, album, durationMs); }
             catch (IOException | JSONException e) { throw new IOException("LyricsPlus: " + e.getMessage()); }
@@ -502,7 +509,7 @@ public final class LyricsRepo {
         if (speed) {
             // LRCLIB first: it tells us how long the original is, so we can stretch the time stamps
             try {
-                lr = fetchLrclib(title, artist, album, durationMs, ANY);
+                lr = fetchLrclibSmart(title, artist, album, durationMs, ANY);
             } catch (IOException | JSONException e) {
                 errors.append("LRCLIB: ").append(e.getMessage());
             }
@@ -593,7 +600,7 @@ public final class LyricsRepo {
             errors.append("NetEase: ").append(e.getMessage());
         }
         try {
-            Found f = fetchLrclib(title, artist, album, durationMs, relaxed ? CLOSEST : STRICT);
+            Found f = fetchLrclibSmart(title, artist, album, durationMs, relaxed ? CLOSEST : STRICT);
             if (f != null) return f;
         } catch (IOException | JSONException e) {
             if (errors.length() > 0) errors.append('\n');
@@ -601,6 +608,29 @@ public final class LyricsRepo {
         }
         if (errors.length() > 0) throw new IOException(errors.toString());
         return null;
+    }
+
+    /** The same lookup, but asked from Styrics (which asks LRCLIB itself when it has nothing cached). */
+    @Nullable
+    private static Found fetchStyrics(String title, String artist, @Nullable String album,
+                                      long durationMs, int mode) throws IOException, JSONException {
+        BASE_OVERRIDE.set(STYRICS);
+        try {
+            return fetchLrclib(title, artist, album, durationMs, mode);
+        } finally {
+            BASE_OVERRIDE.remove();
+        }
+    }
+
+    /** Styrics first; if it can't be reached, LRCLIB directly. */
+    @Nullable
+    private static Found fetchLrclibSmart(String title, String artist, @Nullable String album,
+                                          long durationMs, int mode) throws IOException, JSONException {
+        try {
+            return fetchStyrics(title, artist, album, durationMs, mode);
+        } catch (IOException | JSONException e) {
+            return fetchLrclib(title, artist, album, durationMs, mode);
+        }
     }
 
     @Nullable
@@ -1296,7 +1326,8 @@ public final class LyricsRepo {
     private static Found fromRecord(@Nullable JSONObject o) {
         if (o == null) return null;
         if (o.optBoolean("instrumental", false)) return new Found(null, null, true);
-        String synced = str(o, "syncedLyrics");
+        String synced = str(o, "wordLyrics");            // only Styrics has these: word by word
+        if (!notEmpty(synced)) synced = str(o, "syncedLyrics");
         String plain = str(o, "plainLyrics");
         if (!notEmpty(synced) && !notEmpty(plain)) return null;
         return new Found(notEmpty(synced) ? synced : null, notEmpty(plain) ? plain : null, false,
@@ -1328,7 +1359,8 @@ public final class LyricsRepo {
     /** GET; returns the body, or null on 404. Throws on rate limits / server errors / no network. */
     @Nullable
     private static String http(String pathAndQuery) throws IOException {
-        return httpUrl(BASE + pathAndQuery, 12000);
+        String b = BASE_OVERRIDE.get();
+        return httpUrl((b != null ? b : BASE) + pathAndQuery, 12000);
     }
 
     @Nullable
@@ -1343,7 +1375,7 @@ public final class LyricsRepo {
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(readTimeoutMs);
-            boolean lrclibRequest = url.startsWith(BASE);
+            boolean lrclibRequest = url.startsWith(BASE) || url.startsWith(STYRICS);
             if (lrclibRequest) {
                 conn.setRequestProperty("User-Agent", USER_AGENT);
                 conn.setRequestProperty("Lrclib-Client", USER_AGENT);
