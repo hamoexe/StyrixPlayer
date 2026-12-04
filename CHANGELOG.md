@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.31.1
+- Fixed: when closing the player with lyrics open, the small cover hovered a few pixels above the mini player's cover for a moment and then jumped. It now lands exactly on the mini player's cover.
+
 ## 1.31.0
 - New: **Styrics**, our own lyrics service (styrics.pages.dev), as a lyrics source. It shows up in the lyrics menu next to the other sources, and the automatic mode now asks it first where it used to ask LRCLIB (and falls back to LRCLIB directly if Styrics can't be reached). It keeps its own cache, so repeat lookups are fast. Word-timed lyrics will come through it later.
 
