@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.31.2
+- Cover animation: the 1.31.1 landing tweak is replaced by a gentler curve. When closing, the small cover keeps up with the card as it lands on the mini player instead of landing early.
+
 ## 1.31.1
 - Fixed: when closing the player with lyrics open, the small cover hovered a few pixels above the mini player's cover for a moment and then jumped. It now lands exactly on the mini player's cover.
 
