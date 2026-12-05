@@ -3,6 +3,7 @@ package com.hamo.styrixplayer.ui;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.EditText;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -26,6 +27,9 @@ public class LyricsEditorActivity extends BaseActivity {
 
     public static final String EXTRA_SONG_ID = "song_id";
     public static final String EXTRA_NAME = "name";
+    public static final String EXTRA_ARTIST = "artist";
+    public static final String EXTRA_ALBUM = "album";
+    public static final String EXTRA_DURATION_MS = "duration_ms";
 
     private static final Pattern LINE_STAMP = Pattern.compile("(?m)^\\s*\\[\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?]");
     private static final Pattern WORD_STAMP = Pattern.compile("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>");
@@ -35,6 +39,9 @@ public class LyricsEditorActivity extends BaseActivity {
     private String name = "lyrics";
     private EditText text;
     private String original = "";
+    private String artist = "";
+    private String album = "";
+    private long durationMs;
 
     private ActivityResultLauncher<String> importPicker;
     private ActivityResultLauncher<String> exportPicker;
@@ -53,6 +60,11 @@ public class LyricsEditorActivity extends BaseActivity {
             finish();
             return;
         }
+        String ar = getIntent().getStringExtra(EXTRA_ARTIST);
+        String al = getIntent().getStringExtra(EXTRA_ALBUM);
+        if (ar != null) artist = ar.trim();
+        if (al != null) album = al.trim();
+        durationMs = getIntent().getLongExtra(EXTRA_DURATION_MS, 0);
         text = findViewById(R.id.le_text);
 
         importPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -83,6 +95,24 @@ public class LyricsEditorActivity extends BaseActivity {
         findViewById(R.id.le_back).setOnClickListener(v -> confirmClose());
         findViewById(R.id.le_cancel).setOnClickListener(v -> confirmClose());
         findViewById(R.id.le_save).setOnClickListener(v -> save());
+        // Publishing is the owner's tool: the button stays hidden until a publish key has been entered
+        // (long-press the "Edit lyrics" title). Users never see it.
+        final View publishBtn = findViewById(R.id.le_publish);
+        publishBtn.setVisibility(com.hamo.styrixplayer.data.Prefs.getString(this,
+                com.hamo.styrixplayer.lyrics.StyricsPublisher.KEY_PREF, "").isEmpty() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.le_title).setOnLongClickListener(v -> {
+            askKey(com.hamo.styrixplayer.data.Prefs.getString(this,
+                    com.hamo.styrixplayer.lyrics.StyricsPublisher.KEY_PREF, ""), () -> {
+                publishBtn.setVisibility(View.VISIBLE);
+                Toast.makeText(this, "Publish to Styrics is on", Toast.LENGTH_SHORT).show();
+            });
+            return true;
+        });
+        findViewById(R.id.le_publish).setOnClickListener(v -> publish(false));
+        findViewById(R.id.le_publish).setOnLongClickListener(v -> {
+            publish(true);
+            return true;
+        });
         findViewById(R.id.le_import).setOnClickListener(v -> importPicker.launch("*/*"));
         findViewById(R.id.le_export).setOnClickListener(v -> exportPicker.launch(safeFileName() + ".lrc"));
         findViewById(R.id.le_strip).setOnClickListener(v -> {
@@ -158,6 +188,74 @@ public class LyricsEditorActivity extends BaseActivity {
             else db.putCustomLyrics(songId, null, t);
             runOnUiThread(this::finishOk);
         });
+    }
+
+    /** Sends the text in the box (saved or not) to Styrics. Long press on the button changes the key. */
+    private void publish(boolean changeKey) {
+        final String t = text.getText().toString().replace("\r\n", "\n").trim();
+        String key = com.hamo.styrixplayer.data.Prefs.getString(this,
+                com.hamo.styrixplayer.lyrics.StyricsPublisher.KEY_PREF, "");
+        if (changeKey || key.isEmpty()) {
+            askKey(key, () -> publish(false));
+            return;
+        }
+        if (t.isEmpty()) {
+            Toast.makeText(this, "Nothing to publish", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (artist.isEmpty() || name.isEmpty() || "lyrics".equals(name)) {
+            Toast.makeText(this, "This song has no title or artist", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (durationMs <= 0) {
+            Toast.makeText(this, "The song's length is unknown. Play it once and try again", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final boolean timed = LINE_STAMP.matcher(t).find();
+        final boolean hasWord = WORD_STAMP.matcher(t).find();
+        final String lineOnly = WORD_STAMP.matcher(t).replaceAll("");
+        final String plain = timed ? null : t;
+        final String synced = timed ? lineOnly : null;
+        final String word = timed && hasWord ? t : null;
+        final String k = key;
+        Toast.makeText(this, "Publishing...", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            final String err = com.hamo.styrixplayer.lyrics.StyricsPublisher.publish(k, name, artist, album,
+                    durationMs / 1000.0, plain, synced, word);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (err == null) {
+                    Toast.makeText(this, "Published. Styrics will now serve these lyrics for this song", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Not published: " + err, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    private void askKey(String current, Runnable then) {
+        final EditText box = new EditText(this);
+        box.setHint("Publish key");
+        box.setSingleLine(true);
+        box.setText(current);
+        box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setPadding(pad, pad / 2, pad, 0);
+        wrap.addView(box);
+        new ThemedDialogBuilder(this)
+                .setTitle("Styrics publish key")
+                .setMessage("The key printed when you ran deploy.sh. It stays on this phone.")
+                .setView(wrap)
+                .setPositiveButton("Save", (d, w) -> {
+                    String v = box.getText().toString().trim();
+                    com.hamo.styrixplayer.data.Prefs.setString(this,
+                            com.hamo.styrixplayer.lyrics.StyricsPublisher.KEY_PREF, v);
+                    if (!v.isEmpty()) then.run();
+                    else findViewById(R.id.le_publish).setVisibility(View.GONE);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void finishOk() {
