@@ -3,10 +3,6 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
-## 1.32.0
-- New: **Publish to Styrics**, for the owner only. It sends the lyrics in the editor (plain, line-timed or word-timed) to your Styrics API with your publish key, and Styrics then serves that version first for that song and length. The button is hidden for everyone until the key is entered (long-press the "Edit lyrics" title); long-press the button to change the key. Users cannot add to the lyrics database.
-- Styrics (server): new owner-only `POST /api/publish`, protected by a key (stored as a Cloudflare secret, compared in constant time), size limits, one published version per song and length (a new one replaces the old).
-
 ## 1.31.2
 - Cover animation: the 1.31.1 landing tweak is replaced by a gentler curve. When closing, the small cover keeps up with the card as it lands on the mini player instead of landing early.
 
