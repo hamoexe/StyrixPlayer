@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.33.0
+- New (owner only): **review in the app**. The Styrics admin page has a "Preview in app" button (and "Review in the app" for everything pending). It opens StyrixPlayer on a review screen that finds the song on YouTube Music, plays the version closest in length, shows the lyrics synced to it, and has Approve / Reject / Skip. "Other version" tries the next search result and "Paste link" plays a specific YouTube video. Needs the publish key (asked once if it isn't saved yet).
+
 ## 1.32.0
 - New: **Publish to Styrics**, for the owner only. It sends the lyrics in the editor (plain, line-timed or word-timed) to your Styrics API with your publish key, and Styrics then serves that version first for that song and length. The button is hidden for everyone until the key is entered (long-press the "Edit lyrics" title); long-press the button to change the key. Users cannot add to the lyrics database.
 - Styrics (server): new owner-only `POST /api/publish`, protected by a key (stored as a Cloudflare secret, compared in constant time), size limits, one published version per song and length (a new one replaces the old).
