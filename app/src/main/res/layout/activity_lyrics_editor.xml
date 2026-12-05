@@ -93,6 +93,16 @@
                 android:layout_weight="1"
                 android:text="Clear word timing" />
         </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/le_publish"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:text="Publish to Styrics"
+            app:icon="@drawable/ic_upload" />
     </LinearLayout>
 
     <EditText

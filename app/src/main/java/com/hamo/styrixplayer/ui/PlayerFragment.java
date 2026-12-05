@@ -878,7 +878,10 @@ private void showLyricsMenu() {
             if (controller != null && controller.isPlaying()) controller.pause();
             lyricsEditorLauncher.launch(new Intent(ctx(), LyricsEditorActivity.class)
                     .putExtra(LyricsEditorActivity.EXTRA_SONG_ID, id)
-                    .putExtra(LyricsEditorActivity.EXTRA_NAME, t.isEmpty() ? "lyrics" : t));
+                    .putExtra(LyricsEditorActivity.EXTRA_NAME, t.isEmpty() ? "lyrics" : t)
+                    .putExtra(LyricsEditorActivity.EXTRA_ARTIST, a)
+                    .putExtra(LyricsEditorActivity.EXTRA_ALBUM, al)
+                    .putExtra(LyricsEditorActivity.EXTRA_DURATION_MS, durationMs));
         }
         @Override public void onAuto() {
             prefs.edit().putString("lyrics_provider", "auto").apply();
