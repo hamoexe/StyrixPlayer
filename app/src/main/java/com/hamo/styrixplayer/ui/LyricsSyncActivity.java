@@ -1054,6 +1054,7 @@ public class LyricsSyncActivity extends BaseActivity {
         final String[] items = {
                 "Split a word into parts (this line)",
                 "Auto-split long words (whole song)",
+                "Copy my splits to repeated words",
                 "Join all parts back into words"
         };
         new ThemedDialogBuilder(this)
@@ -1061,6 +1062,7 @@ public class LyricsSyncActivity extends BaseActivity {
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) splitLine(Math.min(wordRow, rows.size() - 1));
                     else if (which == 1) autoSplitAll();
+                    else if (which == 2) copySplits();
                     else joinAll();
                 })
                 .setNegativeButton("Close", null)
@@ -1179,7 +1181,14 @@ public class LyricsSyncActivity extends BaseActivity {
                 .setView(box)
                 .setPositiveButton("Split", (d, w) -> {
                     applyCuts(row, g0, g1, cut);
+                    // the same word elsewhere (a repeated chorus line) gets the same parts automatically
+                    learnSplits();
+                    int more = applyLearnedSplits();
                     afterWordsChanged(rowIndex);
+                    if (more > 0) {
+                        Toast.makeText(this, "Same split applied to " + more + " more "
+                                + (more == 1 ? "word" : "words"), Toast.LENGTH_SHORT).show();
+                    }
                 })
                 .setNeutralButton("Suggest", null)
                 .setNegativeButton("Cancel", null)
@@ -1191,6 +1200,53 @@ public class LyricsSyncActivity extends BaseActivity {
             for (int at : autoCuts(word)) cut[at] = true;
             paint.run();
         });
+    }
+
+    /** Splits the user already made, by lower-case word: where the cuts fall. Reused for the same word elsewhere. */
+    private final java.util.Map<String, boolean[]> learnedCuts = new java.util.HashMap<>();
+
+    /** Remembers every word that is already in parts, in any line. */
+    private void learnSplits() {
+        for (Row row : rows) {
+            for (int[] gr : wordGroups(row)) {
+                if (gr[0] == gr[1]) continue;
+                StringBuilder full = new StringBuilder();
+                List<Integer> offsets = new ArrayList<>();
+                for (int t = gr[0]; t <= gr[1]; t++) {
+                    if (t > gr[0]) offsets.add(full.length());
+                    full.append(row.words.get(t).text);
+                }
+                boolean[] cut = new boolean[full.length() + 1];
+                for (int at : offsets) cut[at] = true;
+                learnedCuts.put(full.toString().toLowerCase(java.util.Locale.ROOT), cut);
+            }
+        }
+    }
+
+    /** Cuts every still-whole word that matches a remembered split. Returns how many were split. */
+    private int applyLearnedSplits() {
+        int n = 0;
+        for (Row row : rows) {
+            final List<int[]> groups = wordGroups(row);
+            for (int g = groups.size() - 1; g >= 0; g--) {
+                int[] gr = groups.get(g);
+                if (gr[0] != gr[1]) continue;
+                String text = row.words.get(gr[0]).text;
+                boolean[] cut = learnedCuts.get(text.toLowerCase(java.util.Locale.ROOT));
+                if (cut == null || cut.length != text.length() + 1) continue;
+                applyCuts(row, gr[0], gr[1], cut);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private void copySplits() {
+        learnSplits();
+        int n = applyLearnedSplits();
+        Toast.makeText(this, n == 0 ? "No repeated words to split" : n + " repeated words split like the others",
+                Toast.LENGTH_SHORT).show();
+        if (n > 0) afterWordsChanged(wordRow);
     }
 
     private void autoSplitAll() {
@@ -1215,6 +1271,7 @@ public class LyricsSyncActivity extends BaseActivity {
     }
 
     private void joinAll() {
+        learnedCuts.clear();
         int joined = 0;
         for (Row row : rows) {
             final List<int[]> groups = wordGroups(row);
