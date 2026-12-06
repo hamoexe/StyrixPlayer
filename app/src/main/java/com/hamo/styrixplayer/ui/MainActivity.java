@@ -319,6 +319,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         BottomNavigationView nav = findViewById(R.id.bottom_nav);
         bottomNav = nav;
         padSystemBars(nav, false, true);
+        applyGlass();
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             int target = id == R.id.nav_favorites ? 1 : id == R.id.nav_playlists ? 2
@@ -985,9 +986,17 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         });
     }
 
+    /** The tab bar looks like liquid glass when that is switched on in Settings. */
+    private void applyGlass() {
+        if (bottomNav instanceof GlassNavigationView) {
+            ((GlassNavigationView) bottomNav).setGlass(Prefs.getBool(this, Prefs.LIQUID_GLASS, false));
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        applyGlass();
         ytPage.onResume();
         com.hamo.styrixplayer.update.Updater.autoCheck(this);
         if (tab == 3) refreshAccount();

@@ -78,6 +78,8 @@ final class YtPage {
 
     private final TabLayout tabs;
     private final EditText searchInput;
+    private final android.widget.HorizontalScrollView chipRow;
+    private String filter = "all";
     private final MaterialButton signIn;
     private final ProgressBar progress;
     private final TextView empty;
@@ -100,6 +102,7 @@ final class YtPage {
         tabs = root.findViewById(R.id.yt_tabs);
         searchInput = root.findViewById(R.id.yt_search);
         signIn = root.findViewById(R.id.yt_sign_in);
+        chipRow = buildChips(context);
         progress = root.findViewById(R.id.yt_progress);
         empty = root.findViewById(R.id.yt_empty);
         emptyBox = root.findViewById(R.id.yt_state);
@@ -120,6 +123,7 @@ final class YtPage {
             public void onTabSelected(TabLayout.Tab tab) {
                 currentTab = tab.getPosition();
                 searchInput.setVisibility(currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
+                chipRow.setVisibility(currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
                 load();
                 if (currentTab == TAB_SEARCH) searchInput.requestFocus();
             }
@@ -233,7 +237,45 @@ final class YtPage {
         boolean root = stack.isEmpty();
         tabs.setVisibility(root ? View.VISIBLE : View.GONE);
         searchInput.setVisibility(root && currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
+        chipRow.setVisibility(root && currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
         signIn.setVisibility(root && !YtAuth.isSignedIn(app) ? View.VISIBLE : View.GONE);
+    }
+
+    /** The All / Songs / Videos / Albums / Artists / Playlists chips under the search box. */
+    private android.widget.HorizontalScrollView buildChips(Context ctx) {
+        final String[][] defs = {{"All", "all"}, {"Songs", "songs"}, {"Videos", "videos"},
+                {"Albums", "albums"}, {"Artists", "artists"}, {"Playlists", "playlists"}};
+        float d = ctx.getResources().getDisplayMetrics().density;
+        android.widget.HorizontalScrollView sv = new android.widget.HorizontalScrollView(ctx);
+        sv.setHorizontalScrollBarEnabled(false);
+        sv.setVisibility(View.GONE);
+        com.google.android.material.chip.ChipGroup group = new com.google.android.material.chip.ChipGroup(ctx);
+        group.setSingleSelection(true);
+        group.setSelectionRequired(true);
+        group.setSingleLine(true);
+        group.setPadding((int) (16 * d), 0, (int) (16 * d), (int) (4 * d));
+        for (String[] def : defs) {
+            com.google.android.material.chip.Chip chip = new com.google.android.material.chip.Chip(ctx);
+            chip.setText(def[0]);
+            chip.setCheckable(true);
+            chip.setCheckedIconVisible(false);
+            chip.setId(View.generateViewId());
+            chip.setTag(def[1]);
+            chip.setChecked(def[1].equals(filter));
+            chip.setOnClickListener(v -> {
+                String f = (String) v.getTag();
+                if (f.equals(filter)) return;
+                filter = f;
+                if (stack.isEmpty() && currentTab == TAB_SEARCH
+                        && !searchInput.getText().toString().trim().isEmpty()) load();
+            });
+            group.addView(chip);
+        }
+        sv.addView(group);
+        ViewGroup parent = (ViewGroup) searchInput.getParent();
+        parent.addView(sv, parent.indexOfChild(searchInput) + 1,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return sv;
     }
 
     private static final String RECENT_PREF = "yt_recent_searches";
@@ -383,6 +425,7 @@ final class YtPage {
         final String query = searchInput.getText().toString().trim();
         final String browseId = stack.isEmpty() ? null : stack.peek()[0];
         final int tab = currentTab;
+        final String filterNow = filter;
 
         if (browseId == null && (tab == TAB_LIKED || tab == TAB_PLAYLISTS) && !signedIn) {
             show(new ArrayList<>(), new HashMap<>(), "Sign in with your Google account to see your library here.");
@@ -410,6 +453,7 @@ final class YtPage {
                 else if (tab == TAB_HOME) result = YtMusicApi.home(app);
                 else if (tab == TAB_LIKED) result = YtMusicApi.liked(app);
                 else if (tab == TAB_PLAYLISTS) result = YtMusicApi.libraryPlaylists(app);
+                else if (!"all".equals(filterNow)) result = YtMusicApi.searchFiltered(app, query, filterNow);
                 else result = YtMusicApi.searchAll(app, query);
             } catch (Exception e) {
                 error = friendly(e);

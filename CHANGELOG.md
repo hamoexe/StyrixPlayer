@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.34.0
+- New: **artist pages**. Tap an artist in search to see their page in sections: Top songs, Albums, Singles, Videos, Playlists and Fans might also like (artists open too).
+- New: **search filters**. Chips under the search box: All, Songs, Videos, Albums, Artists, Playlists.
+
 ## 1.33.0
 - New (owner only): **review in the app**. The Styrics admin page has a "Preview in app" button (and "Review in the app" for everything pending). It opens StyrixPlayer on a review screen that finds the song on YouTube Music, plays the version closest in length, shows the lyrics synced to it, and has Approve / Reject / Skip. "Other version" tries the next search result and "Paste link" plays a specific YouTube video. Needs the publish key (asked once if it isn't saved yet).
 

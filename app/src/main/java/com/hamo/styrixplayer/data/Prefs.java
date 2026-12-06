@@ -21,6 +21,7 @@ public final class Prefs {
     public static final String UPDATE_CHECK = "update_check";        // look for new releases on start
     public static final String UPDATE_LAST_CHECK = "update_last_check";
     public static final String UPDATE_SKIPPED = "update_skipped";
+    public static final String LIQUID_GLASS = "liquid_glass";    // glass tab bar, lens and menus
     public static final String SMART_TITLES = "smart_titles";    // clean up messy titles
     public static final String VIDEO_AMBIENT = "video_ambient";    // 0 calm, 1 normal, 2 fast, 3 live
     public static final String BG_MESH = "bg_mesh";              // corner-to-corner color mesh behind the player (off: blurred cover)
