@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -37,6 +38,7 @@ public class LyricsEditorActivity extends BaseActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private long songId;
     private String name = "lyrics";
+    private boolean keyboardUp;
     private EditText text;
     private String original = "";
     private String artist = "";
@@ -51,7 +53,25 @@ public class LyricsEditorActivity extends BaseActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_lyrics_editor);
-        padSystemBars(findViewById(R.id.le_root), true, true);
+        // The keyboard is not part of the "system bars": pad the bottom by the keyboard too, and give the
+        // text the room by hiding the buttons and hint while typing.
+        final View tools = findViewById(R.id.le_tools);
+        final View hint = findViewById(R.id.le_hint);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.le_root), (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+            boolean keyboard = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            if (keyboard != keyboardUp) {
+                keyboardUp = keyboard;
+                android.transition.TransitionManager.beginDelayedTransition((ViewGroup) v);
+                tools.setVisibility(keyboard ? View.GONE : View.VISIBLE);
+                hint.setVisibility(keyboard ? View.GONE : View.VISIBLE);
+            }
+            return insets;
+        });
 
         songId = getIntent().getLongExtra(EXTRA_SONG_ID, -1);
         String n = getIntent().getStringExtra(EXTRA_NAME);

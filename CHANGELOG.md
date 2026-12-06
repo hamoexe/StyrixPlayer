@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.37.0
+- New: lyrics sync remembers how you split words into parts. Split a word once ("a|ni|ma|ted") and the same word in every other line (a repeated chorus) is split the same way, with its own timing slot ready. Advanced > "Copy my splits to repeated words" does it on demand for splits you made earlier.
+
 ## 1.36.2
 - Changed: smoother Songs page. Switching between Songs and Albums / Artists / Folders now slides and fades (Shuffle and Sort fade out instead of vanishing), and the rows animate in one by one, also when you open or close a group or a playlist.
 - Removed: the leftover "Liquid glass" setting and its code from the abandoned 1.34.0 build.
