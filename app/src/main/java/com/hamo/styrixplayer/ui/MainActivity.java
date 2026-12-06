@@ -126,6 +126,20 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private ImageView morphShadow;
     private BottomNavigationView bottomNav;
 
+    // an open playlist, shown inside the Playlists page (so the mini player stays visible)
+    private long openPlaylistId = -1;
+    private String openPlaylistName = "";
+    private final List<Song> plSongs = new ArrayList<>();
+    private SongAdapter plAdapter;
+    private RecyclerView listPlSongs;
+    private com.google.android.material.button.MaterialButton plPlay, plShuffle;
+    private final OnBackPressedCallback plBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            closePlaylist();
+        }
+    };
+
     // Songs page modes: 0 Songs, 1 Albums, 2 Artists, 3 Folders (a tapped group shows its songs)
     private int browseMode;
     @Nullable private java.util.Set<Long> groupIds;
@@ -273,6 +287,19 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
         listSongs.setLayoutManager(new LinearLayoutManager(this));
         listSongs.setAdapter(songAdapter);
+        listPlSongs = findViewById(R.id.list_pl_songs);
+        plPlay = findViewById(R.id.pl_play);
+        plShuffle = findViewById(R.id.pl_shuffle);
+        plAdapter = new SongAdapter(plSongs,
+                pos -> playList(plSongs, pos),
+                (pos, anchor) -> SongActions.showMenu(this, anchor, plSongs.get(pos),
+                        controller, openPlaylistId, this::resyncLibrary));
+        listPlSongs.setLayoutManager(new LinearLayoutManager(this));
+        listPlSongs.setAdapter(plAdapter);
+        plPlay.setOnClickListener(v -> {
+            if (!plSongs.isEmpty()) playList(plSongs, 0);
+        });
+        plShuffle.setOnClickListener(v -> playShuffled(plSongs));
         listGroups = findViewById(R.id.list_groups);
         listGroups.setLayoutManager(new LinearLayoutManager(this));
         groupAdapter = new LibraryGroups.Adapter(groupList, this::openGroup);
@@ -379,6 +406,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         });
         getOnBackPressedDispatcher().addCallback(this, ytBack);
         getOnBackPressedDispatcher().addCallback(this, groupBack);
+        getOnBackPressedDispatcher().addCallback(this, plBack);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         getOnBackPressedDispatcher().addCallback(this, sheetBack);
         if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
@@ -517,20 +545,21 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     /** Songs / Favorites buttons: set straight from the palette so they can never keep an old cover's color. */
     private final AmbientTheme.Listener buttonPainter = p -> {
         if (!AmbientTheme.active(this)) return;
-        for (com.google.android.material.button.MaterialButton b : new com.google.android.material.button.MaterialButton[]{songsShuffle, favsPlay}) {
+        for (com.google.android.material.button.MaterialButton b : new com.google.android.material.button.MaterialButton[]{songsShuffle, favsPlay, plPlay}) {
             if (b == null) continue;
             b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(p.tonal));
             b.setTextColor(p.onTonal);
             b.setIconTint(android.content.res.ColorStateList.valueOf(p.onTonal));
             b.setRippleColor(android.content.res.ColorStateList.valueOf((p.onTonal & 0x00FFFFFF) | 0x30000000));
         }
-        for (com.google.android.material.button.MaterialButton b : new com.google.android.material.button.MaterialButton[]{songsSort, favsShuffle}) {
+        for (com.google.android.material.button.MaterialButton b : new com.google.android.material.button.MaterialButton[]{songsSort, favsShuffle, plShuffle}) {
             if (b == null) continue;
             b.setStrokeColor(android.content.res.ColorStateList.valueOf(p.variant));
             b.setTextColor(p.accent);
             b.setIconTint(android.content.res.ColorStateList.valueOf(p.accent));
             b.setRippleColor(android.content.res.ColorStateList.valueOf((p.accent & 0x00FFFFFF) | 0x30000000));
         }
+        styleChips();
     };
 
     private void prepareMorph() {
@@ -1131,8 +1160,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         playlists.clear();
         playlists.addAll(Db.get(this).playlists());
         playlistAdapter.notifyDataSetChanged();
-        emptyPlaylists.setVisibility(playlists.isEmpty() ? View.VISIBLE : View.GONE);
         applyFilters();
+        updatePlaylistUi();
     }
 
     private boolean contains(@Nullable String v) {
@@ -1238,6 +1267,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 groupIds = null;
                 groupTitle = null;
                 for (int k = 0; k < modeChips.size(); k++) modeChips.get(k).setChecked(k == mode);
+                styleChips();
                 title.setText(TAB_TITLES[0]);
                 applyFilters();
                 listSongs.scrollToPosition(0);
@@ -1250,6 +1280,35 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             modeChips.add(chip);
         }
         sv.addView(row);
+        styleChips();
+    }
+
+    /** Pill chips in the app's own look: tonal when selected, a soft fill otherwise, no outline. */
+    private void styleChips() {
+        AmbientTheme.Palette p = AmbientTheme.active(this) ? AmbientTheme.current() : null;
+        int selBg = p != null ? p.tonal : MaterialColors.getColor(listSongs,
+                com.google.android.material.R.attr.colorSecondaryContainer);
+        int selFg = p != null ? p.onTonal : MaterialColors.getColor(listSongs,
+                com.google.android.material.R.attr.colorOnSecondaryContainer);
+        int offBg = p != null ? p.high : MaterialColors.getColor(listSongs,
+                com.google.android.material.R.attr.colorSurfaceVariant);
+        int offFg = p != null ? p.onVariant : MaterialColors.getColor(listSongs,
+                com.google.android.material.R.attr.colorOnSurfaceVariant);
+        for (int i = 0; i < modeChips.size(); i++) {
+            com.google.android.material.chip.Chip c = modeChips.get(i);
+            boolean sel = i == browseMode;
+            c.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(sel ? selBg : offBg));
+            c.setTextColor(sel ? selFg : offFg);
+            c.setChipStrokeWidth(0f);
+            c.setChipCornerRadius(dp(16));
+            c.setChipMinHeight(dp(38));
+            c.setTextSize(14.5f);
+            c.setTypeface(null, sel ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            c.setEnsureMinTouchTargetSize(false);
+            c.setChipStartPadding(dp(6));
+            c.setChipEndPadding(dp(6));
+            c.setRippleColor(android.content.res.ColorStateList.valueOf((selFg & 0x00FFFFFF) | 0x30000000));
+        }
     }
 
     private void openGroup(LibraryGroups.Group g) {
@@ -1308,7 +1367,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 p.setVisibility(View.GONE);
             }
         }
-        title.setText(t == 0 && groupTitle != null ? groupTitle : TAB_TITLES[t]);
+        title.setText(t == 0 && groupTitle != null ? groupTitle
+                : t == 2 && openPlaylistId >= 0 ? openPlaylistName : TAB_TITLES[t]);
+        plBack.setEnabled(t == 2 && openPlaylistId >= 0);
         groupBack.setEnabled(t == 0 && groupIds != null);
         ytBack.setEnabled(t == 3);
         btnMore.setVisibility(t == 3 ? View.GONE : View.VISIBLE);
@@ -1471,6 +1532,10 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     }
 
     private void showOverflowMenu(View anchor) {
+        if (tab == 2 && openPlaylistId >= 0) {
+            promptPlaylistMenu(anchor);
+            return;
+        }
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Settings");
         pm.getMenu().add(0, 2, 1, "Rescan library");
@@ -1532,6 +1597,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         }
         songAdapter.setPlayingId(id);
         favAdapter.setPlayingId(id);
+        plAdapter.setPlayingId(id);
         if (ytPage != null) ytPage.setPlayingId(id);
     }
 
@@ -1543,7 +1609,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         // The mini player has a -76dp top margin (70dp card + 6dp gap), so it takes no row of its own
         // and floats over the bottom of the lists; the lists just need room to scroll clear of it.
         int over = miniShown ? dp(84) : 0;
-        int[] ids = {R.id.list_songs, R.id.list_groups, R.id.list_favs, R.id.list_playlists, R.id.yt_list};
+        int[] ids = {R.id.list_songs, R.id.list_pl_songs, R.id.list_groups, R.id.list_favs, R.id.list_playlists, R.id.yt_list};
         for (int id : ids) {
             View l = findViewById(id);
             if (l == null) continue;
@@ -1602,9 +1668,82 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     // ---------- playlists ----------
 
     private void openPlaylist(long id) {
-        Intent i = new Intent(this, PlaylistActivity.class);
-        i.putExtra(PlaylistActivity.EXTRA_ID, id);
-        startActivity(i);
+        for (Db.Playlist p : playlists) if (p.id == id) openPlaylistName = p.name;
+        openPlaylistId = id;
+        title.setText(openPlaylistName);
+        updatePlaylistUi();
+        listPlSongs.scrollToPosition(0);
+        listPlSongs.scheduleLayoutAnimation();
+    }
+
+    private void closePlaylist() {
+        openPlaylistId = -1;
+        title.setText(TAB_TITLES[2]);
+        updatePlaylistUi();
+    }
+
+    /** Shows the playlist list, or the open playlist's songs; reloads the songs from the database. */
+    private void updatePlaylistUi() {
+        boolean exists = false;
+        for (Db.Playlist p : playlists) {
+            if (p.id == openPlaylistId) {
+                exists = true;
+                openPlaylistName = p.name;
+            }
+        }
+        if (openPlaylistId >= 0 && !exists) {
+            openPlaylistId = -1;
+            title.setText(TAB_TITLES[2]);
+        }
+        boolean open = openPlaylistId >= 0;
+        if (open) {
+            plSongs.clear();
+            plSongs.addAll(Library.resolve(Db.get(this).playlistSongIds(openPlaylistId)));
+            plAdapter.notifyDataSetChanged();
+        }
+        findViewById(R.id.pl_detail).setVisibility(open ? View.VISIBLE : View.GONE);
+        listPlaylists.setVisibility(open ? View.GONE : View.VISIBLE);
+        findViewById(R.id.fab_new_playlist).setVisibility(open ? View.GONE : View.VISIBLE);
+        plBack.setEnabled(open && tab == 2);
+        if (open) {
+            emptyPlaylists.setText("No songs yet\nLong-press a song and choose Add to playlist");
+            emptyPlaylists.setVisibility(plSongs.isEmpty() ? View.VISIBLE : View.GONE);
+        } else {
+            emptyPlaylists.setText("No playlists yet\nTap + to create one");
+            emptyPlaylists.setVisibility(playlists.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        AmbientTheme.Palette now = AmbientTheme.active(this) ? AmbientTheme.current() : null;
+        if (now != null) buttonPainter.onPalette(now);
+    }
+
+    private void promptPlaylistMenu(View anchor) {
+        ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "Rename playlist");
+        pm.getMenu().add(0, 2, 1, "Delete playlist");
+        final long id = openPlaylistId;
+        final String name = openPlaylistName;
+        pm.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                SongActions.promptName(this, "Rename playlist", name, n -> {
+                    Db.get(this).renamePlaylist(id, n);
+                    title.setText(n);
+                    refreshData();
+                });
+            } else {
+                new ThemedDialogBuilder(this)
+                        .setTitle("Delete \"" + name + "\"?")
+                        .setMessage("The songs themselves are not deleted.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (d, w) -> {
+                            Db.get(this).deletePlaylist(id);
+                            closePlaylist();
+                            refreshData();
+                        })
+                        .show();
+            }
+            return true;
+        });
+        pm.show();
     }
 
     private void showPlaylistMenu(View anchor, Db.Playlist p) {

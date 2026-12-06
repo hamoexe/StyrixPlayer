@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.36.0
+- Changed: playlists open inside the Playlists page instead of a separate screen, so the mini player and the cover colours stay there. Play / Shuffle at the top, long-press a song for the usual menu (including Remove from this playlist), the top-right menu renames or deletes the playlist, Back returns to the list.
+- Changed: the Songs / Albums / Artists / Folders chips look like the rest of the app (soft fill, tonal when selected, follow the cover colour).
+
 ## 1.35.1
 - Changed: Albums, Artists and Folders now live on the Songs page as chips (Songs / Albums / Artists / Folders) instead of a separate screen, so the mini player and the cover colours work there. A tapped group shows its songs with the normal Shuffle / Sort buttons; Back returns to the list. The search box filters the groups too. Removed: the "Albums, artists, folders" menu item and its screen. Fixed: orange row highlight.
 
