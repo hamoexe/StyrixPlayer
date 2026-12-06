@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.35.0
+- New: **Albums, Artists and Folders** for the songs on your phone. Songs page > menu (top right) > "Albums, artists, folders". Pick a group to see its songs with Play and Shuffle; the song menu works there too.
+
 ## 1.34.0
 - New: **artist pages**. Tap an artist in search to see their page in sections: Top songs, Albums, Singles, Videos, Playlists and Fans might also like (artists open too).
 - New: **search filters**. Chips under the search box: All, Songs, Videos, Albums, Artists, Playlists.

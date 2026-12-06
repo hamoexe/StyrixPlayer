@@ -319,7 +319,6 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         BottomNavigationView nav = findViewById(R.id.bottom_nav);
         bottomNav = nav;
         padSystemBars(nav, false, true);
-        applyGlass();
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             int target = id == R.id.nav_favorites ? 1 : id == R.id.nav_playlists ? 2
@@ -986,17 +985,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         });
     }
 
-    /** The tab bar looks like liquid glass when that is switched on in Settings. */
-    private void applyGlass() {
-        if (bottomNav instanceof GlassNavigationView) {
-            ((GlassNavigationView) bottomNav).setGlass(Prefs.getBool(this, Prefs.LIQUID_GLASS, false));
-        }
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
-        applyGlass();
         ytPage.onResume();
         com.hamo.styrixplayer.update.Updater.autoCheck(this);
         if (tab == 3) refreshAccount();
@@ -1383,6 +1374,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private void showOverflowMenu(View anchor) {
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Settings");
+        pm.getMenu().add(0, 5, 0, "Albums, artists, folders");
         pm.getMenu().add(0, 2, 1, "Rescan library");
         pm.getMenu().add(0, 3, 2, "Download from YouTube");
         pm.getMenu().add(0, 4, 3, "Video to audio");
@@ -1391,6 +1383,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             else if (item.getItemId() == 2) requestPermissionsThenLoad();
             else if (item.getItemId() == 3) startActivity(new Intent(this, DownloadActivity.class));
             else if (item.getItemId() == 4) startActivity(new Intent(this, VideoAudioActivity.class));
+            else if (item.getItemId() == 5) startActivity(new Intent(this, BrowseActivity.class));
             return true;
         });
         pm.show();

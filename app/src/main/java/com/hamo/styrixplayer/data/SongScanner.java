@@ -62,4 +62,32 @@ public final class SongScanner {
         }
         return songs;
     }
+
+    /** Folder of every music file, by id (relative path like "Music/Albums/"). Call off the main thread. */
+    public static java.util.Map<Long, String> folders(Context context) {
+        java.util.Map<Long, String> out = new java.util.HashMap<>();
+        Uri collection = Build.VERSION.SDK_INT >= 29
+                ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        String col = Build.VERSION.SDK_INT >= 29 ? MediaStore.MediaColumns.RELATIVE_PATH
+                : MediaStore.Audio.Media.DATA;
+        try (Cursor c = context.getContentResolver().query(collection,
+                new String[]{MediaStore.Audio.Media._ID, col},
+                MediaStore.Audio.Media.IS_MUSIC + " != 0", null, null)) {
+            if (c == null) return out;
+            while (c.moveToNext()) {
+                String v = c.getString(1);
+                if (v == null) continue;
+                if (Build.VERSION.SDK_INT < 29) {
+                    int i = v.lastIndexOf('/');
+                    v = i < 0 ? "" : v.substring(0, i + 1);
+                    if (v.startsWith("/storage/emulated/0/")) v = v.substring(20);
+                }
+                out.put(c.getLong(0), v);
+            }
+        } catch (RuntimeException ignored) {
+            // folders are a bonus
+        }
+        return out;
+    }
 }
