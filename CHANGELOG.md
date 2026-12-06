@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.36.2
+- Changed: smoother Songs page. Switching between Songs and Albums / Artists / Folders now slides and fades (Shuffle and Sort fade out instead of vanishing), and the rows animate in one by one, also when you open or close a group or a playlist.
+- Removed: the leftover "Liquid glass" setting and its code from the abandoned 1.34.0 build.
+
 ## 1.36.1
 - Changed: the Songs / Albums / Artists / Folders chips share the full width evenly.
 - Fixed: a stray fade line across the middle of the Albums / Artists / Folders list (the Songs list's top fade was showing there); the group list now has its own fade under the chips.
