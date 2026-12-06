@@ -38,6 +38,9 @@ public final class YtMusicApi {
     private static final String BASE = "https://music.youtube.com/youtubei/v1/";
     private static final String SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
     private static final String VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
+    private static final String ALBUMS_FILTER = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
+    private static final String ARTISTS_FILTER = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
+    private static final String PLAYLISTS_FILTER = "EgWKAQIoAWoMEA4QChADEAQQCRAF";
     private static final int MAX_PAGES = 60;
     private static final int STATION_PAGES = 4;
     private static final String RADIO_PREFIX = "radio:";
@@ -68,7 +71,99 @@ public final class YtMusicApi {
             String[] parts = browseId.substring(RADIO_PREFIX.length()).split("\\|", -1);
             return station(c, parts[0], parts.length > 1 ? parts[1] : null);
         }
+        if (browseId.startsWith("UC")) {
+            try {
+                List<YtItem> page = artist(c, browseId);
+                if (!page.isEmpty()) return page;
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception ignored) {
+                // fall back to the plain list below
+            }
+        }
         return paged(c, normaliseBrowseId(browseId));
+    }
+
+    /** A search narrowed to one kind of result: songs, videos, albums, artists or playlists. */
+    public static List<YtItem> searchFiltered(Context c, String query, String kind) throws IOException {
+        if ("songs".equals(kind)) return onlySongs(parseAll(rawSearch(c, query, SONGS_FILTER)));
+        if ("videos".equals(kind)) {
+            List<YtItem> v = onlySongs(parseAll(rawSearch(c, query, VIDEOS_FILTER)));
+            for (YtItem i : v) i.track.video = true;
+            return dedupe(v);
+        }
+        String params = "albums".equals(kind) ? ALBUMS_FILTER
+                : "artists".equals(kind) ? ARTISTS_FILTER : PLAYLISTS_FILTER;
+        return dedupe(parseWithArtists(rawSearch(c, query, params)));
+    }
+
+    /** Everything in a response as list items, artists included (the normal parsers skip artist rows). */
+    private static List<YtItem> parseWithArtists(Object root) {
+        List<JSONObject> rows = new ArrayList<>();
+        collect(root, rows);
+        List<YtItem> out = new ArrayList<>();
+        for (JSONObject r : rows) {
+            String kind = r.optString("__kind");
+            YtItem it = "two".equals(kind) ? parseTwoRow(r)
+                    : "panel".equals(kind) ? parsePanelRow(r) : parseListRow(r);
+            if (it == null) it = artistRow(r, "two".equals(kind));
+            if (it != null) out.add(it);
+        }
+        return out;
+    }
+
+    @Nullable
+    private static YtItem artistRow(JSONObject r, boolean two) {
+        String browseId = s(r, "navigationEndpoint", "browseEndpoint", "browseId");
+        if (browseId == null || !browseId.startsWith("UC")) return null;
+        String name = two ? s(r, "title", "runs", 0, "text")
+                : s(r, "flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs", 0, "text");
+        if (name == null || name.isEmpty()) return null;
+        String thumb = bestThumb(two
+                ? p(r, "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails")
+                : p(r, "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"));
+        return YtItem.folder(browseId, name, "Artist", thumb);
+    }
+
+    /** An artist's page as sections: Top songs, Albums, Singles, Videos, Playlists, Fans might also like. */
+    public static List<YtItem> artist(Context c, String browseId) throws IOException {
+        JSONObject res = browse(c, browseId, null);
+        List<Object[]> sections = new ArrayList<>();
+        findSections(res, sections);
+        List<YtItem> out = new ArrayList<>();
+        for (Object[] sec : sections) {
+            List<YtItem> part = dedupe(parseWithArtists(sec[1]));
+            if (part.isEmpty()) continue;
+            String title = (String) sec[0];
+            if (!title.isEmpty()) out.add(YtItem.header(title));
+            out.addAll(part);
+        }
+        return out;
+    }
+
+    private static void findSections(@Nullable Object node, List<Object[]> out) {
+        if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            JSONObject shelf = o.optJSONObject("musicShelfRenderer");
+            String title = null;
+            if (shelf != null) {
+                title = s(shelf, "title", "runs", 0, "text");
+            } else {
+                shelf = o.optJSONObject("musicCarouselShelfRenderer");
+                if (shelf != null) {
+                    title = s(shelf, "header", "musicCarouselShelfBasicHeaderRenderer", "title", "runs", 0, "text");
+                }
+            }
+            if (shelf != null) {
+                out.add(new Object[]{title == null ? "" : title, shelf});
+                return;
+            }
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) findSections(o.opt(it.next()), out);
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) findSections(arr.opt(i), out);
+        }
     }
 
     /**

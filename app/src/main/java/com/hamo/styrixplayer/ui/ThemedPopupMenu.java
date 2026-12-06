@@ -61,10 +61,14 @@ final class ThemedPopupMenu {
 
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(bg);
-        shape.setCornerRadius(24 * d);
-        box.setBackground(shape);
+        if (com.hamo.styrixplayer.data.Prefs.getBool(context, com.hamo.styrixplayer.data.Prefs.LIQUID_GLASS, false)) {
+            box.setBackground(new GlassPanelDrawable(bg, 24 * d));
+        } else {
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(bg);
+            shape.setCornerRadius(24 * d);
+            box.setBackground(shape);
+        }
         box.setClipToOutline(true);
         box.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
 
