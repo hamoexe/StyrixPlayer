@@ -162,6 +162,7 @@
 
                 <HorizontalScrollView
                     android:id="@+id/songs_modes"
+                    android:fillViewport="true"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:layout_gravity="top"
@@ -200,10 +201,19 @@
                     android:layout_marginTop="104dp" />
 
                 <com.hamo.styrixplayer.ui.EdgeFade
+                    android:id="@+id/edge_songs"
                     android:layout_width="match_parent"
                     android:layout_height="20dp"
                     android:layout_gravity="top"
                     android:layout_marginTop="104dp" />
+
+                <com.hamo.styrixplayer.ui.EdgeFade
+                    android:id="@+id/edge_groups"
+                    android:layout_width="match_parent"
+                    android:layout_height="20dp"
+                    android:layout_gravity="top"
+                    android:layout_marginTop="46dp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/empty_songs"

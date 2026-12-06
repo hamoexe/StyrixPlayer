@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.36.1
+- Changed: the Songs / Albums / Artists / Folders chips share the full width evenly.
+- Fixed: a stray fade line across the middle of the Albums / Artists / Folders list (the Songs list's top fade was showing there); the group list now has its own fade under the chips.
+
 ## 1.36.0
 - Changed: playlists open inside the Playlists page instead of a separate screen, so the mini player and the cover colours stay there. Play / Shuffle at the top, long-press a song for the usual menu (including Remove from this playlist), the top-right menu renames or deletes the playlist, Back returns to the list.
 - Changed: the Songs / Albums / Artists / Folders chips look like the rest of the app (soft fill, tonal when selected, follow the cover colour).
