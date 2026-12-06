@@ -125,6 +125,21 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private boolean bigHidden;
     private ImageView morphShadow;
     private BottomNavigationView bottomNav;
+
+    // Songs page modes: 0 Songs, 1 Albums, 2 Artists, 3 Folders (a tapped group shows its songs)
+    private int browseMode;
+    @Nullable private java.util.Set<Long> groupIds;
+    @Nullable private String groupTitle;
+    private final List<LibraryGroups.Group> groupList = new ArrayList<>();
+    private LibraryGroups.Adapter groupAdapter;
+    private RecyclerView listGroups;
+    private final List<com.google.android.material.chip.Chip> modeChips = new ArrayList<>();
+    private final OnBackPressedCallback groupBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            closeGroup();
+        }
+    };
     private View pageSongs, pageFavorites, pagePlaylists, pageYoutube, searchBar, miniPlayer;
     private ViewGroup header;
     private TextView title, emptySongs, emptyFavs, emptyPlaylists, miniTitle, miniArtist;
@@ -258,6 +273,11 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
         listSongs.setLayoutManager(new LinearLayoutManager(this));
         listSongs.setAdapter(songAdapter);
+        listGroups = findViewById(R.id.list_groups);
+        listGroups.setLayoutManager(new LinearLayoutManager(this));
+        groupAdapter = new LibraryGroups.Adapter(groupList, this::openGroup);
+        listGroups.setAdapter(groupAdapter);
+        buildModeChips();
         fastSongs.attach(listSongs, pos -> {
             int mode = Prefs.getInt(this, Prefs.SONG_SORT, 0);
             if (mode > 1 || pos < 0 || pos >= songsShown.size()) return null;
@@ -358,6 +378,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             }
         });
         getOnBackPressedDispatcher().addCallback(this, ytBack);
+        getOnBackPressedDispatcher().addCallback(this, groupBack);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         getOnBackPressedDispatcher().addCallback(this, sheetBack);
         if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
@@ -1159,9 +1180,17 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
     private void applyFilters() {
         songsShown.clear();
-        for (Song s : allSongs) if (matches(s)) songsShown.add(s);
+        for (Song s : allSongs) {
+            if (groupIds != null && !groupIds.contains(s.id)) continue;
+            if (matches(s)) songsShown.add(s);
+        }
         sortSongs(songsShown);
         songAdapter.notifyDataSetChanged();
+        if (browseMode > 0) {
+            groupList.clear();
+            groupList.addAll(LibraryGroups.build(allSongs, browseMode, query));
+            groupAdapter.notifyDataSetChanged();
+        }
 
         favShown.clear();
         for (Song s : favAll) if (matches(s)) favShown.add(s);
@@ -1173,6 +1202,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         } else if (hasAudioPermission()) {
             emptySongs.setVisibility(View.GONE);
         }
+        updateBrowseUi();
         if (favShown.isEmpty()) {
             emptyFavs.setText(favAll.isEmpty()
                     ? "No favorites yet\nLong-press a song or tap the heart in the player"
@@ -1180,6 +1210,74 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             emptyFavs.setVisibility(View.VISIBLE);
         } else {
             emptyFavs.setVisibility(View.GONE);
+        }
+    }
+
+    // ---------- albums / artists / folders (inside the Songs page) ----------
+
+    private void buildModeChips() {
+        final String[] names = {"Songs", "Albums", "Artists", "Folders"};
+        android.widget.HorizontalScrollView sv = findViewById(R.id.songs_modes);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setPadding(dp(16), dp(2), dp(16), dp(2));
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < names.length; i++) {
+            final int mode = i;
+            com.google.android.material.chip.Chip chip = new com.google.android.material.chip.Chip(this);
+            chip.setText(names[i]);
+            chip.setCheckable(true);
+            chip.setCheckedIconVisible(false);
+            chip.setChecked(i == browseMode);
+            chip.setOnClickListener(v -> {
+                if (browseMode == mode && groupIds == null) {
+                    chip.setChecked(true);
+                    return;
+                }
+                browseMode = mode;
+                groupIds = null;
+                groupTitle = null;
+                for (int k = 0; k < modeChips.size(); k++) modeChips.get(k).setChecked(k == mode);
+                title.setText(TAB_TITLES[0]);
+                applyFilters();
+                listSongs.scrollToPosition(0);
+                listGroups.scrollToPosition(0);
+            });
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            row.addView(chip, lp);
+            modeChips.add(chip);
+        }
+        sv.addView(row);
+    }
+
+    private void openGroup(LibraryGroups.Group g) {
+        groupIds = g.ids();
+        groupTitle = g.title;
+        title.setText(g.title);
+        applyFilters();
+        listSongs.scrollToPosition(0);
+    }
+
+    private void closeGroup() {
+        groupIds = null;
+        groupTitle = null;
+        title.setText(TAB_TITLES[0]);
+        applyFilters();
+    }
+
+    /** Shows the group list (Albums / Artists / Folders) or the song list, and the back handling. */
+    private void updateBrowseUi() {
+        boolean groupsShown = browseMode > 0 && groupIds == null;
+        pullSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
+        fastSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
+        listGroups.setVisibility(groupsShown ? View.VISIBLE : View.GONE);
+        findViewById(R.id.songs_actions).setVisibility(groupsShown ? View.GONE : View.VISIBLE);
+        groupBack.setEnabled(groupIds != null && tab == 0);
+        if (groupsShown && libraryLoaded) {
+            emptySongs.setText(allSongs.isEmpty() ? getString(R.string.no_songs) : "No results");
+            emptySongs.setVisibility(groupList.isEmpty() ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1210,7 +1308,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 p.setVisibility(View.GONE);
             }
         }
-        title.setText(TAB_TITLES[t]);
+        title.setText(t == 0 && groupTitle != null ? groupTitle : TAB_TITLES[t]);
+        groupBack.setEnabled(t == 0 && groupIds != null);
         ytBack.setEnabled(t == 3);
         btnMore.setVisibility(t == 3 ? View.GONE : View.VISIBLE);
         btnAccount.setVisibility(t == 3 ? View.VISIBLE : View.GONE);
@@ -1374,7 +1473,6 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private void showOverflowMenu(View anchor) {
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Settings");
-        pm.getMenu().add(0, 5, 0, "Albums, artists, folders");
         pm.getMenu().add(0, 2, 1, "Rescan library");
         pm.getMenu().add(0, 3, 2, "Download from YouTube");
         pm.getMenu().add(0, 4, 3, "Video to audio");
@@ -1383,7 +1481,6 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             else if (item.getItemId() == 2) requestPermissionsThenLoad();
             else if (item.getItemId() == 3) startActivity(new Intent(this, DownloadActivity.class));
             else if (item.getItemId() == 4) startActivity(new Intent(this, VideoAudioActivity.class));
-            else if (item.getItemId() == 5) startActivity(new Intent(this, BrowseActivity.class));
             return true;
         });
         pm.show();
@@ -1446,7 +1543,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         // The mini player has a -76dp top margin (70dp card + 6dp gap), so it takes no row of its own
         // and floats over the bottom of the lists; the lists just need room to scroll clear of it.
         int over = miniShown ? dp(84) : 0;
-        int[] ids = {R.id.list_songs, R.id.list_favs, R.id.list_playlists, R.id.yt_list};
+        int[] ids = {R.id.list_songs, R.id.list_groups, R.id.list_favs, R.id.list_playlists, R.id.yt_list};
         for (int id : ids) {
             View l = findViewById(id);
             if (l == null) continue;

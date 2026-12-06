@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.35.1
+- Changed: Albums, Artists and Folders now live on the Songs page as chips (Songs / Albums / Artists / Folders) instead of a separate screen, so the mini player and the cover colours work there. A tapped group shows its songs with the normal Shuffle / Sort buttons; Back returns to the list. The search box filters the groups too. Removed: the "Albums, artists, folders" menu item and its screen. Fixed: orange row highlight.
+
 ## 1.35.0
 - New: **Albums, Artists and Folders** for the songs on your phone. Songs page > menu (top right) > "Albums, artists, folders". Pick a group to see its songs with Play and Shuffle; the song menu works there too.
 

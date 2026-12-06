@@ -133,6 +133,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="top"
+                    android:layout_marginTop="46dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="16dp"
                     android:paddingBottom="6dp"
@@ -159,11 +160,28 @@
                         app:icon="@drawable/ic_tune" />
                 </LinearLayout>
 
+                <HorizontalScrollView
+                    android:id="@+id/songs_modes"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_gravity="top"
+                    android:scrollbars="none" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/list_groups"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_marginTop="46dp"
+                    android:clipToPadding="false"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="12dp"
+                    android:visibility="gone" />
+
                 <com.hamo.styrixplayer.ui.PullRefreshLayout
                     android:id="@+id/pull_songs"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_marginTop="58dp">
+                    android:layout_marginTop="104dp">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/list_songs"
@@ -179,13 +197,13 @@
                     android:id="@+id/fast_songs"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_marginTop="58dp" />
+                    android:layout_marginTop="104dp" />
 
                 <com.hamo.styrixplayer.ui.EdgeFade
                     android:layout_width="match_parent"
                     android:layout_height="20dp"
                     android:layout_gravity="top"
-                    android:layout_marginTop="58dp" />
+                    android:layout_marginTop="104dp" />
 
                 <TextView
                     android:id="@+id/empty_songs"
@@ -531,7 +549,7 @@
 
         </LinearLayout>
 
-        <com.hamo.styrixplayer.ui.GlassNavigationView
+        <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottom_nav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
