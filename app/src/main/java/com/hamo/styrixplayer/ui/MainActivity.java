@@ -1247,6 +1247,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private void buildModeChips() {
         final String[] names = {"Songs", "Albums", "Artists", "Folders"};
         android.widget.HorizontalScrollView sv = findViewById(R.id.songs_modes);
+        sv.setFillViewport(true);
         android.widget.LinearLayout row = new android.widget.LinearLayout(this);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         row.setPadding(dp(16), dp(2), dp(16), dp(2));
@@ -1274,12 +1275,15 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 listGroups.scrollToPosition(0);
             });
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(8));
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < names.length - 1) lp.setMarginEnd(dp(8));
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             row.addView(chip, lp);
             modeChips.add(chip);
         }
-        sv.addView(row);
+        sv.addView(row, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         styleChips();
     }
 
@@ -1332,6 +1336,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         pullSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
         fastSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
         listGroups.setVisibility(groupsShown ? View.VISIBLE : View.GONE);
+        findViewById(R.id.edge_songs).setVisibility(groupsShown ? View.GONE : View.VISIBLE);
+        findViewById(R.id.edge_groups).setVisibility(groupsShown ? View.VISIBLE : View.GONE);
         findViewById(R.id.songs_actions).setVisibility(groupsShown ? View.GONE : View.VISIBLE);
         groupBack.setEnabled(groupIds != null && tab == 0);
         if (groupsShown && libraryLoaded) {
