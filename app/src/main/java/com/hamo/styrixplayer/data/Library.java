@@ -13,6 +13,7 @@ import java.util.Map;
 public final class Library {
     private static final List<Song> songs = new ArrayList<>();
     private static final Map<Long, Song> byId = new HashMap<>();
+    private static final Map<Long, String> folders = new HashMap<>();
     private static boolean loaded;
 
     private Library() {}
@@ -32,7 +33,15 @@ public final class Library {
             songs.add(use);
             byId.put(use.id, use);
         }
+        folders.clear();
+        folders.putAll(SongScanner.folders(c.getApplicationContext()));
         loaded = true;
+    }
+
+    /** Relative folder of a song ("Music/Albums/"), or "" when unknown. */
+    public static synchronized String folderOf(long id) {
+        String f = folders.get(id);
+        return f == null ? "" : f;
     }
 
     @Nullable
