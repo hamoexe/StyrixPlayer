@@ -304,6 +304,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         listGroups.setLayoutManager(new LinearLayoutManager(this));
         groupAdapter = new LibraryGroups.Adapter(groupList, this::openGroup);
         listGroups.setAdapter(groupAdapter);
+        listGroups.setLayoutAnimation(android.view.animation.AnimationUtils
+                .loadLayoutAnimation(this, R.anim.list_layout_animation));
         buildModeChips();
         fastSongs.attach(listSongs, pos -> {
             int mode = Prefs.getInt(this, Prefs.SONG_SORT, 0);
@@ -1273,6 +1275,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 applyFilters();
                 listSongs.scrollToPosition(0);
                 listGroups.scrollToPosition(0);
+                playBrowseEntrance();
             });
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1321,6 +1324,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         title.setText(g.title);
         applyFilters();
         listSongs.scrollToPosition(0);
+        playBrowseEntrance();
     }
 
     private void closeGroup() {
@@ -1328,17 +1332,82 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         groupTitle = null;
         title.setText(TAB_TITLES[0]);
         applyFilters();
+        playBrowseEntrance();
     }
 
     /** Shows the group list (Albums / Artists / Folders) or the song list, and the back handling. */
+    @Nullable private Boolean browseShown;
+    private float browseFrac;
+    @Nullable private ValueAnimator browseAnim;
+
+    /** 0 = song list with Shuffle / Sort, 1 = group list; in between everything cross-fades and slides. */
+    private void applyBrowseFrac(float f) {
+        browseFrac = f;
+        View actions = findViewById(R.id.songs_actions);
+        actions.setAlpha(1f - f);
+        actions.setTranslationY(-dp(14) * f);
+        pullSongs.setAlpha(1f - f);
+        fastSongs.setAlpha(1f - f);
+        findViewById(R.id.edge_songs).setAlpha(1f - f);
+        listGroups.setAlpha(f);
+        listGroups.setTranslationY(dp(58) * (1f - f));
+        findViewById(R.id.edge_groups).setAlpha(f);
+    }
+
+    private void finishBrowse(boolean groups) {
+        int songsVis = groups ? View.GONE : View.VISIBLE;
+        int groupsVis = groups ? View.VISIBLE : View.GONE;
+        findViewById(R.id.songs_actions).setVisibility(songsVis);
+        pullSongs.setVisibility(songsVis);
+        fastSongs.setVisibility(songsVis);
+        findViewById(R.id.edge_songs).setVisibility(songsVis);
+        listGroups.setVisibility(groupsVis);
+        findViewById(R.id.edge_groups).setVisibility(groupsVis);
+    }
+
+    private void setBrowseGroups(boolean groups, boolean animate) {
+        if (browseAnim != null) browseAnim.cancel();
+        float to = groups ? 1f : 0f;
+        if (!animate) {
+            applyBrowseFrac(to);
+            finishBrowse(groups);
+            return;
+        }
+        for (int id : new int[]{R.id.songs_actions, R.id.pull_songs, R.id.fast_songs, R.id.edge_songs,
+                R.id.list_groups, R.id.edge_groups}) {
+            findViewById(id).setVisibility(View.VISIBLE);
+        }
+        browseAnim = ValueAnimator.ofFloat(browseFrac, to);
+        browseAnim.setDuration(280);
+        browseAnim.setInterpolator(new DecelerateInterpolator(1.6f));
+        browseAnim.addUpdateListener(a -> applyBrowseFrac((float) a.getAnimatedValue()));
+        browseAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator a) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                if (!cancelled) finishBrowse(groups);
+            }
+        });
+        browseAnim.start();
+    }
+
+    /** Plays the row-by-row entrance on whichever list is showing (after its data was swapped). */
+    private void playBrowseEntrance() {
+        listSongs.scheduleLayoutAnimation();
+        listGroups.scheduleLayoutAnimation();
+    }
+
     private void updateBrowseUi() {
         boolean groupsShown = browseMode > 0 && groupIds == null;
-        pullSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
-        fastSongs.setVisibility(groupsShown ? View.GONE : View.VISIBLE);
-        listGroups.setVisibility(groupsShown ? View.VISIBLE : View.GONE);
-        findViewById(R.id.edge_songs).setVisibility(groupsShown ? View.GONE : View.VISIBLE);
-        findViewById(R.id.edge_groups).setVisibility(groupsShown ? View.VISIBLE : View.GONE);
-        findViewById(R.id.songs_actions).setVisibility(groupsShown ? View.GONE : View.VISIBLE);
+        if (browseShown == null) setBrowseGroups(groupsShown, false);
+        else if (browseShown != groupsShown) setBrowseGroups(groupsShown, tab == 0 && libraryLoaded);
+        browseShown = groupsShown;
         groupBack.setEnabled(groupIds != null && tab == 0);
         if (groupsShown && libraryLoaded) {
             emptySongs.setText(allSongs.isEmpty() ? getString(R.string.no_songs) : "No results");

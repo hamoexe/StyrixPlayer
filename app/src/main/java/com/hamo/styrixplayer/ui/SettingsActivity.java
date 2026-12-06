@@ -131,9 +131,6 @@ public class SettingsActivity extends BaseActivity {
                 "Bars or line, how strongly it reacts, and which frequencies it shows",
                 I18n.t(Prefs.getInt(this, Prefs.VIZ_STYLE, 0) == 1 ? "Line" : "Bars"));
         ((View) vizValue.getParent()).setOnClickListener(v -> tweakVisualizer(vizValue));
-        addSwitch("Liquid glass",
-                "A floating glass tab bar with a lens you can drag between tabs, and glass menus.",
-                Prefs.LIQUID_GLASS, false);
         addSwitch("Color mesh background",
                 "The player background takes a different color in every corner of the cover. Off: blurred cover.",
                 Prefs.BG_MESH, true);
