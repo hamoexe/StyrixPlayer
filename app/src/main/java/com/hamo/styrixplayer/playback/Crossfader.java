@@ -35,7 +35,7 @@ import com.hamo.styrixplayer.data.Prefs;
  * ride on. If anything is not ready in time, the normal gapless/plain change plays instead.
  */
 @UnstableApi
-final class Crossfader implements Player.Listener {
+public final class Crossfader implements Player.Listener {
 
     private static final int IDLE = 0, PREP = 1, RUN = 2, FADING = 3, SKIP = 4;
     /** The tail starts this long before the fade point so its audio output is warm. */
@@ -62,6 +62,26 @@ final class Crossfader implements Player.Listener {
     private String skipKey = ""; // song we gave up on, so we do not retry it in a loop
 
     private final Runnable tick = this::step;
+    private boolean seeked;      // natural fade: main already jumped to the next song
+
+    private static final StringBuilder LOG = new StringBuilder();
+
+    /** Last crossfade events, for the "Crossfade log" row in Settings. */
+    public static synchronized String log() {
+        return LOG.length() == 0 ? "Nothing yet. Play with crossfade on, then open this again." : LOG.toString();
+    }
+
+    private void note(String what) {
+        synchronized (LOG) {
+            LOG.append(String.format(java.util.Locale.US, "%tT.%<tL %s\n", System.currentTimeMillis(), what));
+            if (LOG.length() > 6000) LOG.delete(0, LOG.length() - 4000);
+        }
+    }
+
+    private String st(ExoPlayer p) {
+        return p == null ? "none" : "st" + p.getPlaybackState() + " pos" + p.getCurrentPosition()
+                + (p.isPlaying() ? " playing" : " idle");
+    }
 
     Crossfader(Context ctx, ExoPlayer main, DataSource.Factory upstream, AudioAttributes attrs,
               RenderersFactory renderers) {
@@ -81,7 +101,13 @@ final class Crossfader implements Player.Listener {
     }
 
     private long fadeMs() {
-        return Prefs.getInt(ctx, Prefs.CROSSFADE, 0) * 1000L;
+        return fadeMs(ctx);
+    }
+
+    /** Crossfade length in ms (0 = off). Reads the old seconds setting if the new one was never set. */
+    public static long fadeMs(Context c) {
+        int ms = Prefs.getInt(c, Prefs.CROSSFADE_MS, -1);
+        return ms >= 0 ? ms : Prefs.getInt(c, Prefs.CROSSFADE, 0) * 1000L;
     }
 
     private void later(long ms) {
@@ -124,6 +150,7 @@ final class Crossfader implements Player.Listener {
         if (pos >= fadePos) { skipKey = key; later(500); return; } // user jumped into the last seconds
 
         startPos = fadePos;
+        note("prepare tail for " + cur.mediaId + " dur" + dur + " fadePos" + fadePos);
         ExoPlayer t = newTail(cur, Math.max(0, fadePos - PRE_MS), () -> {
             if (state == PREP || state == RUN) { skipKey = key; cancel(); }
         });
@@ -177,6 +204,7 @@ final class Crossfader implements Player.Listener {
                 return;
             }
             tail.play(); // still silent, runs in sync with the main player
+            note("tail started: main " + st(main) + " tail " + st(tail));
             state = RUN;
         }
         if (pos < startPos) { later(30); return; }
@@ -195,15 +223,16 @@ final class Crossfader implements Player.Listener {
         fadeLen = natural ? xf : Math.min(xf, Math.max(0, tail.getDuration() == C.TIME_UNSET
                 ? xf : tail.getDuration() - tail.getCurrentPosition() - 200));
         if (fadeLen < 500) { cancel(); return; }
-        fadeStart = SystemClock.uptimeMillis();
+        // The old song keeps sounding from the tail first; the main player jumps to the next
+        // song a moment later, while it is already silent, so the jump cannot be heard.
+        fadeStart = SystemClock.uptimeMillis() + (natural ? 150 : 0);
         ignoreUntil = fadeStart + 1500;
+        seeked = !natural;
         state = FADING;
         tail.setVolume(1f);
         if (tail.getPlaybackState() == Player.STATE_READY && !tail.isPlaying()) tail.play();
-        if (natural) {
-            main.setVolume(0f);
-            main.seekToNextMediaItem();
-        }
+        main.setVolume(0f);
+        note((natural ? "fade" : "skip fade") + " " + fadeLen + "ms: main " + st(main) + " tail " + st(tail));
         fadeStep();
     }
 
@@ -233,8 +262,14 @@ final class Crossfader implements Player.Listener {
         h.removeCallbacks(tick);
         if (!main.getPlayWhenReady()) { cancel(); return; }
         if (tail != null && tail.getPlaybackState() == Player.STATE_ENDED) dropTail();
-        float t = (SystemClock.uptimeMillis() - fadeStart) / (float) Math.max(1, fadeLen);
-        if (t >= 1f) { cancel(); return; }
+        long now = SystemClock.uptimeMillis();
+        if (!seeked && now >= fadeStart) {
+            seeked = true;
+            main.seekToNextMediaItem();
+            note("main jumped to next song");
+        }
+        float t = (now - fadeStart) / (float) Math.max(1, fadeLen);
+        if (t >= 1f) { note("fade done: main " + st(main) + " tail " + st(tail)); cancel(); return; }
         float[] g = gains(t);
         main.setVolume(g[0]);
         if (tail != null) tail.setVolume(g[1]);

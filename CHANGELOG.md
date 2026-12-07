@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.2
+- Changed: crossfade length is now a slider from Off to 12 seconds in half-second steps instead of a fixed list.
+- Changed: the jump to the next song now happens after the main output is already silent, to remove the small pause at the start of a fade.
+- New: Settings > Playback > Crossfade log, a short record of what the crossfade did. Send it if a pause is still there.
+
 ## 1.39.1
 - Fixed: the tiny pause at the start of a crossfade. The fading-out song now starts silently half a second early, so the switch has no gap.
 - Changed: the equalizer and reverb now also apply to the fading-out end.
