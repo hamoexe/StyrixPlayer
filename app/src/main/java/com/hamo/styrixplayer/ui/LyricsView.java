@@ -36,6 +36,7 @@ import com.hamo.styrixplayer.lyrics.Lyrics;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -570,8 +571,8 @@ public class LyricsView extends ViewGroup {
         switch (l.state) {
             case SYNCED:
             case PLAIN:
-                lines = l.lines;
                 synced = l.state == Lyrics.State.SYNCED;
+                lines = synced ? splitInlineBacking(l.lines) : l.lines;
                 offsetMs = l.offsetMs;
                 buildLines();
                 status.setVisibility(GONE);
@@ -752,6 +753,58 @@ public class LyricsView extends ViewGroup {
     }
 
     private static final long BG_REACH_MS = 12000L;
+    private static final Pattern INLINE_BG = Pattern.compile("^(.*\\S)\\s+(\\([^()]+\\)[\\p{Punct}\\s]*)$",
+            Pattern.DOTALL);
+
+    /**
+     * Many sources put the backing vocal inside the line: "Promise I'll be kind (no)". Cut such a line in
+     * two, the main part and a "(no)" line that follows it, so the backing part can hang under the line.
+     * Word timing is kept: each word goes with the part it belongs to.
+     */
+    static List<LrcParser.Line> splitInlineBacking(List<LrcParser.Line> in) {
+        final List<LrcParser.Line> out = new ArrayList<>(in.size() + 8);
+        for (int i = 0; i < in.size(); i++) {
+            final LrcParser.Line l = in.get(i);
+            final Matcher m = INLINE_BG.matcher(l.text);
+            if (l.text.isEmpty() || isBackground(l.text) || !m.matches()) {
+                out.add(l);
+                continue;
+            }
+            final int cut = m.start(2);                     // where "(…)" starts in the original text
+            final String main = l.text.substring(0, m.end(1));
+            final String back = l.text.substring(cut);
+            final long nextT = i + 1 < in.size() ? in.get(i + 1).timeMs : Long.MAX_VALUE;
+            long backT;
+            LrcParser.Syl[] mainSyl = null, backSyl = null;
+            if (l.syl != null && l.syl.length > 0) {
+                final List<LrcParser.Syl> a = new ArrayList<>(), b = new ArrayList<>();
+                for (LrcParser.Syl y : l.syl) {
+                    if (y.start >= cut) {
+                        b.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start - cut, Math.min(y.end, l.text.length()) - cut));
+                    } else {
+                        a.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start, Math.min(y.end, main.length())));
+                    }
+                }
+                if (a.isEmpty() || b.isEmpty()) {
+                    out.add(l);
+                    continue;
+                }
+                mainSyl = a.toArray(new LrcParser.Syl[0]);
+                backSyl = b.toArray(new LrcParser.Syl[0]);
+                backT = backSyl[0].timeMs;
+            } else {
+                final long span = Math.min(nextT - l.timeMs, 2500L + l.text.length() * 90L);
+                backT = l.timeMs + Math.round(span * (main.length() / (double) l.text.length()));
+            }
+            if (backT <= l.timeMs + 200 || backT >= nextT) {   // no room for a separate line
+                out.add(l);
+                continue;
+            }
+            out.add(new LrcParser.Line(l.timeMs, main, mainSyl));
+            out.add(new LrcParser.Line(backT, back, backSyl));
+        }
+        return out;
+    }
 
     /** A line that takes no row of its own: later lines of a backing stack, and crumbled (hidden) ones. */
     /** A backing line (or stack) hanging under a main line: its slot opens only while it is sung. */

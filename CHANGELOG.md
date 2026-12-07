@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.38.3
+- Fixed: backing vocals written inside a line, like "Promise I'll be kind, but I won't stop until that boy is mine (no)" or "... (It's gonna feel so good)", now also hang under the line. Such a line is cut into the main part and the "(...)" part; word timing goes with each part, and lines with only line timing get an estimated time for the backing part. (1.38.0 to 1.38.2 only handled lines that were entirely in brackets.)
+
 ## 1.38.2
 - Changed: backing lines "(like this)" now take no room at all until their time. They slide open under the main line and fade in while sung, the lines below move down to make room, and when the line is over the slot closes again. While you scroll through the lyrics yourself they are all open so you can read them.
 
