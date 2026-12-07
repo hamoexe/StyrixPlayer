@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.0
+- New: Crossfade (Settings > Playback). Pick Off or 2 to 12 seconds. The end of a song fades out while the next one fades in. Off keeps normal gapless playback. It skips itself for very short songs, repeat-one, live streams, and when you seek or change the queue near the end. The fading-out end does not get the equalizer or reverb.
+
 ## 1.38.3
 - Fixed: backing vocals written inside a line, like "Promise I'll be kind, but I won't stop until that boy is mine (no)" or "... (It's gonna feel so good)", now also hang under the line. Such a line is cut into the main part and the "(...)" part; word timing goes with each part, and lines with only line timing get an estimated time for the backing part. (1.38.0 to 1.38.2 only handled lines that were entirely in brackets.)
 
