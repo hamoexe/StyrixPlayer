@@ -71,6 +71,7 @@ public class PlaybackService extends MediaSessionService {
 
     private MediaSession mediaSession;
     private ExoPlayer player;
+    private Crossfader crossfader;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -388,6 +389,7 @@ public class PlaybackService extends MediaSessionService {
                 .build();
         player.addListener(playerListener);
         EqEngine.attach(this, player.getAudioSessionId());
+        crossfader = new Crossfader(this, player, upstream, attrs);
 
         // Tapping the notification opens the full-screen player
         PendingIntent openPlayer = PendingIntent.getActivity(
@@ -450,6 +452,7 @@ public class PlaybackService extends MediaSessionService {
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);
+        if (crossfader != null) { crossfader.release(); crossfader = null; }
         if (player != null) {
             if (player.getMediaItemCount() > 0) saveResume();
             player.removeListener(playerListener);

@@ -22,6 +22,9 @@ import com.hamo.styrixplayer.yt.YtAuth;
 public class SettingsActivity extends BaseActivity {
 
     private static final String[] THEME_LABELS = {"System default", "Light", "Dark"};
+    private static final int[] XF_VALUES = {0, 2, 4, 6, 8, 10, 12};
+    private static final String[] XF_LABELS = {"Off", "2 seconds", "4 seconds", "6 seconds",
+            "8 seconds", "10 seconds", "12 seconds"};
     private static final int[] MIN_LEN_VALUES = {0, 15, 30, 60, 120};
     private static final String[] MIN_LEN_LABELS = {"Show everything", "15 seconds", "30 seconds",
             "1 minute", "2 minutes"};
@@ -119,6 +122,22 @@ public class SettingsActivity extends BaseActivity {
         addSection("Playback");
         addSwitch("Resume where you left off",
                 "Restore your queue and position when the app starts", Prefs.RESUME, true);
+        final TextView xfValue = addValueRow("Crossfade",
+                "Blends the end of a song into the next one. Off keeps gapless playback. "
+                        + "The equalizer and reverb do not apply to the fading-out end.", xfLabel());
+        ((View) xfValue.getParent()).setOnClickListener(v -> {
+            int current = Prefs.getInt(this, Prefs.CROSSFADE, 0);
+            int checked = 0;
+            for (int i = 0; i < XF_VALUES.length; i++) if (XF_VALUES[i] == current) checked = i;
+            new ThemedDialogBuilder(this)
+                    .setTitle("Crossfade length")
+                    .setSingleChoiceItems(XF_LABELS, checked, (dialog, which) -> {
+                        Prefs.setInt(this, Prefs.CROSSFADE, XF_VALUES[which]);
+                        xfValue.setText(xfLabel());
+                        dialog.dismiss();
+                    })
+                    .show();
+        });
         addSwitch("Remember speed per song",
                 "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
         addLocalLyricsSwitch();
@@ -577,6 +596,12 @@ public class SettingsActivity extends BaseActivity {
     private void updateYtRows() {
         ytValue.setText(ytLabel());
         ytSignOutRow.setVisibility(YtAuth.isSignedIn(this) ? View.VISIBLE : View.GONE);
+    }
+
+    private String xfLabel() {
+        int c = Prefs.getInt(this, Prefs.CROSSFADE, 0);
+        for (int i = 0; i < XF_VALUES.length; i++) if (XF_VALUES[i] == c) return XF_LABELS[i];
+        return c + " sec";
     }
 
     private String minLenLabel() {
