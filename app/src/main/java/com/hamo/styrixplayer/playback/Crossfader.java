@@ -9,34 +9,47 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.Timeline;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.RenderersFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import com.hamo.styrixplayer.data.Prefs;
 
 /**
- * Crossfade between songs. The main player keeps the queue. A few seconds before a song ends, a
- * second player is prepared on the tail of that song. When the tail starts, the main player jumps
- * to the next song and the two are blended with an equal-power curve (old one out, new one in).
- * If anything is not ready in time, nothing special happens and the normal gapless change plays.
+ * Crossfade between songs. The main player keeps the queue; a second "tail" player plays the
+ * song that is fading out. It shares the main audio session (so the equalizer applies) and gets
+ * its own reverb.
  *
- * The fading-out tail runs on its own audio session, so the equalizer, reverb and visualizer
- * do not apply to it.
+ * Natural end: a few seconds before the end the tail loads the last part of the song, starts
+ * silently in sync with the main player, and when the fade point is reached the main player jumps
+ * to the next song while the two are blended (equal-power curve). Because the tail is already
+ * playing, there is no gap.
+ *
+ * Skip: when the user skips after playing a song for a few seconds, the tail continues the old
+ * song from where it was while the new one fades in. A skip during a running fade lets that fade
+ * ride on. If anything is not ready in time, the normal gapless/plain change plays instead.
  */
 @UnstableApi
 final class Crossfader implements Player.Listener {
 
-    private static final int IDLE = 0, PREP = 1, FADING = 2;
+    private static final int IDLE = 0, PREP = 1, RUN = 2, FADING = 3, SKIP = 4;
+    /** The tail starts this long before the fade point so its audio output is warm. */
+    private static final long PRE_MS = 500;
+    /** A skip only crossfades if the old song was played at least this long. */
+    private static final long MIN_PLAYED_MS = 3000;
     /** How long before the fade starts the tail player begins loading. */
     private static final long LEAD_MS = 4000;
 
     private final Context ctx;
     private final ExoPlayer main;
     private final DataSource.Factory upstream;
+    private final RenderersFactory renderers;
+    private long skipWait;       // uptime when a skip fade started waiting for the tail
     private final AudioAttributes attrs;
     private final Handler h = new Handler(Looper.getMainLooper());
 
@@ -50,7 +63,9 @@ final class Crossfader implements Player.Listener {
 
     private final Runnable tick = this::step;
 
-    Crossfader(Context ctx, ExoPlayer main, DataSource.Factory upstream, AudioAttributes attrs) {
+    Crossfader(Context ctx, ExoPlayer main, DataSource.Factory upstream, AudioAttributes attrs,
+              RenderersFactory renderers) {
+        this.renderers = renderers;
         this.ctx = ctx.getApplicationContext();
         this.main = main;
         this.upstream = upstream;
@@ -77,6 +92,7 @@ final class Crossfader implements Player.Listener {
     private void step() {
         h.removeCallbacks(tick);
         if (state == FADING) { fadeStep(); return; }
+        if (state == SKIP) { skipStep(); return; }
         if (!main.getPlayWhenReady()) {
             if (state == PREP) cancel();
             return; // restarts from onPlayWhenReadyChanged
@@ -87,7 +103,7 @@ final class Crossfader implements Player.Listener {
             later(1000);
             return;
         }
-        if (state == PREP) { prepStep(); return; }
+        if (state == PREP || state == RUN) { prepStep(); return; }
 
         MediaItem cur = main.getCurrentMediaItem();
         long dur = main.getDuration();
@@ -108,76 +124,128 @@ final class Crossfader implements Player.Listener {
         if (pos >= fadePos) { skipKey = key; later(500); return; } // user jumped into the last seconds
 
         startPos = fadePos;
+        ExoPlayer t = newTail(cur, Math.max(0, fadePos - PRE_MS), () -> {
+            if (state == PREP || state == RUN) { skipKey = key; cancel(); }
+        });
+        if (t == null) { skipKey = key; cancel(); return; }
+        state = PREP;
+        later(40);
+    }
+
+    /** Builds the tail player on the main audio session, paused and silent. Null on failure. */
+    private ExoPlayer newTail(MediaItem item, long posMs, Runnable onError) {
         try {
-            tail = new ExoPlayer.Builder(ctx)
+            ExoPlayer t = new ExoPlayer.Builder(ctx, renderers)
                     .setMediaSourceFactory(new DefaultMediaSourceFactory(upstream))
                     .setAudioAttributes(attrs, false)
                     .setWakeMode(C.WAKE_MODE_NETWORK)
                     .build();
-            tail.addListener(new Player.Listener() {
+            t.addListener(new Player.Listener() {
                 @Override
                 public void onPlayerError(PlaybackException error) {
-                    if (state == PREP) { skipKey = key; cancel(); }
-                    else if (state == FADING) finishFade();
+                    if (t != tail) return;
+                    if (state == FADING) { dropTail(); return; }
+                    onError.run();
                 }
             });
-            tail.setVolume(0f);
-            tail.setPlaybackParameters(main.getPlaybackParameters());
-            tail.setMediaItem(cur, startPos);
-            tail.prepare();
-            state = PREP;
-            later(80);
+            t.setAudioSessionId(main.getAudioSessionId());
+            t.setVolume(0f);
+            t.setPlaybackParameters(main.getPlaybackParameters());
+            t.setMediaItem(item, posMs);
+            t.prepare();
+            tail = t;
+            return t;
         } catch (RuntimeException e) {
-            skipKey = key;
-            cancel();
+            return null;
+        }
+    }
+
+    private void dropTail() {
+        if (tail != null) {
+            try { tail.release(); } catch (RuntimeException ignored) { }
+            tail = null;
         }
     }
 
     private void prepStep() {
         if (tail == null) { cancel(); return; }
-        if (main.getCurrentPosition() < startPos) { later(80); return; }
-        if (tail.getPlaybackState() != Player.STATE_READY) {
-            MediaItem cur = main.getCurrentMediaItem();
-            if (cur != null) skipKey = cur.mediaId + "#" + main.getCurrentMediaItemIndex();
-            cancel();
-            return;
+        long pos = main.getCurrentPosition();
+        if (state == PREP) {
+            if (pos < startPos - PRE_MS) { later(40); return; }
+            if (tail.getPlaybackState() != Player.STATE_READY) {
+                abortCurrent();
+                return;
+            }
+            tail.play(); // still silent, runs in sync with the main player
+            state = RUN;
         }
-        fadeLen = fadeMs();
+        if (pos < startPos) { later(30); return; }
+        startFade(true);
+    }
+
+    private void abortCurrent() {
+        MediaItem cur = main.getCurrentMediaItem();
+        if (cur != null) skipKey = cur.mediaId + "#" + main.getCurrentMediaItemIndex();
+        cancel();
+    }
+
+    /** Starts the blend. natural: the main player jumps to the next song as well. */
+    private void startFade(boolean natural) {
+        long xf = fadeMs();
+        fadeLen = natural ? xf : Math.min(xf, Math.max(0, tail.getDuration() == C.TIME_UNSET
+                ? xf : tail.getDuration() - tail.getCurrentPosition() - 200));
+        if (fadeLen < 500) { cancel(); return; }
         fadeStart = SystemClock.uptimeMillis();
         ignoreUntil = fadeStart + 1500;
         state = FADING;
         tail.setVolume(1f);
-        tail.play();
-        main.setVolume(0f);
-        main.seekToNextMediaItem();
+        if (tail.getPlaybackState() == Player.STATE_READY && !tail.isPlaying()) tail.play();
+        if (natural) {
+            main.setVolume(0f);
+            main.seekToNextMediaItem();
+        }
         fadeStep();
+    }
+
+    private void skipStep() {
+        if (tail == null || !main.getPlayWhenReady()) { cancel(); return; }
+        if (tail.getPlaybackState() == Player.STATE_READY) {
+            tail.play();
+            startFade(false);
+            return;
+        }
+        if (SystemClock.uptimeMillis() - skipWait > 1500) { cancel(); return; }
+        later(30);
+    }
+
+    private void startSkipFade(MediaItem old, long oldPos) {
+        long xf = fadeMs();
+        if (xf <= 0) return;
+        ExoPlayer t = newTail(old, oldPos + 200, () -> { if (state == SKIP) cancel(); });
+        if (t == null) return;
+        main.setVolume(0f);
+        skipWait = SystemClock.uptimeMillis();
+        state = SKIP;
+        later(30);
     }
 
     private void fadeStep() {
         h.removeCallbacks(tick);
-        if (tail == null || !main.getPlayWhenReady()
-                || tail.getPlaybackState() == Player.STATE_ENDED) {
-            finishFade();
-            return;
-        }
+        if (!main.getPlayWhenReady()) { cancel(); return; }
+        if (tail != null && tail.getPlaybackState() == Player.STATE_ENDED) dropTail();
         float t = (SystemClock.uptimeMillis() - fadeStart) / (float) Math.max(1, fadeLen);
-        if (t >= 1f) { finishFade(); return; }
+        if (t >= 1f) { cancel(); return; }
         float[] g = gains(t);
         main.setVolume(g[0]);
-        tail.setVolume(g[1]);
-        later(40);
+        if (tail != null) tail.setVolume(g[1]);
+        later(30);
     }
-
-    private void finishFade() { cancel(); }
 
     /** Drops the tail player and puts the main volume back. */
     private void cancel() {
         h.removeCallbacks(tick);
         state = IDLE;
-        if (tail != null) {
-            try { tail.release(); } catch (RuntimeException ignored) { }
-            tail = null;
-        }
+        dropTail();
         main.setVolume(1f);
         if (main.getPlayWhenReady()) later(500);
     }
@@ -208,27 +276,36 @@ final class Crossfader implements Player.Listener {
         if (reason != Player.DISCONTINUITY_REASON_SEEK
                 && reason != Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) return;
         if (SystemClock.uptimeMillis() < ignoreUntil) return;
+        if (state == FADING || state == SKIP) return; // let a running fade ride on
         if (state != IDLE) cancel();
         skipKey = "";
+        boolean otherSong = oldPosition.mediaItemIndex != newPosition.mediaItemIndex
+                || (oldPosition.mediaItem != null && newPosition.mediaItem != null
+                && !oldPosition.mediaItem.mediaId.equals(newPosition.mediaItem.mediaId));
+        if (reason == Player.DISCONTINUITY_REASON_SEEK && otherSong && fadeMs() > 0
+                && oldPosition.positionMs >= MIN_PLAYED_MS && main.getPlayWhenReady()
+                && oldPosition.mediaItem != null) {
+            startSkipFade(oldPosition.mediaItem, oldPosition.positionMs);
+        }
     }
 
     @Override
     public void onTimelineChanged(Timeline timeline, int reason) {
-        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && state == PREP) cancel();
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && (state == PREP || state == RUN)) cancel();
     }
 
     @Override
-    public void onPlaybackParametersChanged(androidx.media3.common.PlaybackParameters p) {
-        if (state == PREP) cancel();
+    public void onPlaybackParametersChanged(PlaybackParameters p) {
+        if (state == PREP || state == RUN) cancel();
     }
 
     @Override
     public void onRepeatModeChanged(int repeatMode) {
-        if (state == PREP) cancel();
+        if (state == PREP || state == RUN) cancel();
     }
 
     @Override
     public void onShuffleModeEnabledChanged(boolean enabled) {
-        if (state == PREP) cancel();
+        if (state == PREP || state == RUN) cancel();
     }
 }

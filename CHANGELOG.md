@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.1
+- Fixed: the tiny pause at the start of a crossfade. The fading-out song now starts silently half a second early, so the switch has no gap.
+- Changed: the equalizer and reverb now also apply to the fading-out end.
+- New: crossfade also works when you skip. If you skipped after listening to a song for at least 3 seconds, it fades out while the next one fades in. Skipping again during a fade lets the fade finish; a song you only played for a moment is skipped normally.
+
 ## 1.39.0
 - New: Crossfade (Settings > Playback). Pick Off or 2 to 12 seconds. The end of a song fades out while the next one fades in. Off keeps normal gapless playback. It skips itself for very short songs, repeat-one, live streams, and when you seek or change the queue near the end. The fading-out end does not get the equalizer or reverb.
 
