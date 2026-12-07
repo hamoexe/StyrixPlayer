@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.5
+- Fixed: when the next main line starts while a backing line "(...)" is still being sung (like Let It Happen, "(Try to get through it...)" under "Oh, but maybe I was ready"), the backing line used to fade and collapse while the next line slid over it. It now stays in place and lit until it is really over, and the next line waits below it. The same goes for a main line still being sung after the next one has started.
+
 ## 1.39.4
 - Fixed: at the end of a song the fade repeated the last fraction of a second. The fading copy is now lined up with the real playback before it takes over.
 - Changed: on a skip, the fading copy measures how late it starts and learns to compensate, so the old song continues without a hiccup.

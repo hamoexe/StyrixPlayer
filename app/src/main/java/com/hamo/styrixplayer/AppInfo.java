@@ -6,8 +6,8 @@ package com.hamo.styrixplayer;
  * Keep build.gradle's versionName / versionCode in step if you want the APK to match.
  */
 public final class AppInfo {
-    public static final String VERSION_NAME = "1.39.4";
-public static final int VERSION_CODE = 141;
+    public static final String VERSION_NAME = "1.39.5";
+public static final int VERSION_CODE = 142;
 
     private AppInfo() {}
 }

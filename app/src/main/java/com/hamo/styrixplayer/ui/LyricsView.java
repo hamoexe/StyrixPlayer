@@ -1136,8 +1136,12 @@ public class LyricsView extends ViewGroup {
             final LineView v = views.get(i);
             // a backing slot opens while its line is sung (or while browsing), and takes no room otherwise
             if (isCollapsible(i)) {
+                final int lastInStack = i + stackSize[i] - 1;
                 final boolean on = !synced || userMode
-                        || (stackSize[i] >= 2 ? idx >= i && idx < i + stackSize[i] : idx == i);
+                        || (stackSize[i] >= 2 ? idx >= i && idx < i + stackSize[i] : idx == i)
+                        // the next main line may start while this backing line is still being sung:
+                        // its slot stays open until it is over
+                        || (idx > lastInStack && stillSung(lastInStack, pos));
                 final float tgt = on ? 1f : 0f;
                 ex[i] += (tgt - ex[i]) * (snap ? 1f : 1f - (float) Math.exp(-dt / 150f));
                 if (Math.abs(tgt - ex[i]) > 0.003f) animating = true;
@@ -1186,6 +1190,12 @@ public class LyricsView extends ViewGroup {
                     tS = 0.92f;
                     tB = Math.min(-d, 4) * blurStep;
                 }
+            }
+            if (synced && !userMode && i < idx && stillSung(i, pos)) {
+                // a line that is still being sung after the next one started (overlap) stays lit
+                tA = Math.max(tA, 0.85f);
+                tS = Math.max(tS, 1f);
+                tB = 0f;
             }
             if (hiddenBg[i]) {                // crumbled backing lines: show nothing
                 tA = 0f;
@@ -1308,6 +1318,13 @@ public class LyricsView extends ViewGroup {
         clockT = frameMs;
         clockValid = true;
         return pred;
+    }
+
+    /** True while line i (already passed by the current line) is still being sung, plus a short linger. */
+    private boolean stillSung(int i, double pos) {
+        if (i < 0 || i >= lines.size() || lines.get(i).text.isEmpty()) return false;
+        final double k = pos - offsetMs;
+        return k >= lines.get(i).timeMs && k < lineEnd(i) + 250;
     }
 
     /** When the last word of line i is over (or a guess for lines without word timing). */
