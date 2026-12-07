@@ -21,6 +21,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Edit, translate, import or export the lyrics of one song. Saved lyrics are kept offline for good. */
@@ -112,6 +113,7 @@ public class LyricsEditorActivity extends BaseActivity {
                     .putExtra(LyricsSyncActivity.EXTRA_NAME, name)
                     .putExtra(LyricsSyncActivity.EXTRA_TEXT, t));
         });
+        findViewById(R.id.le_fix).setOnClickListener(v -> fixBunched());
         findViewById(R.id.le_back).setOnClickListener(v -> confirmClose());
         findViewById(R.id.le_cancel).setOnClickListener(v -> confirmClose());
         findViewById(R.id.le_save).setOnClickListener(v -> save());
@@ -168,6 +170,85 @@ public class LyricsEditorActivity extends BaseActivity {
     protected void onDestroy() {
         io.shutdown();
         super.onDestroy();
+    }
+
+    private static final Pattern FIRST_STAMP = Pattern.compile("^(\\s*)\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]");
+
+    private static String stampText(long ms) {
+        long cs = Math.max(0, ms) / 10;
+        return String.format(java.util.Locale.US, "[%02d:%02d.%02d]", cs / 6000, (cs / 100) % 60, cs % 100);
+    }
+
+    /**
+     * Some sources crumble the end of a song: a run of lines stamped less than 1.5 s apart. Spreads such a
+     * run evenly (by text length) from its first line up to the next real line, or the end of the song.
+     * Lines with word timing are left alone.
+     */
+    private void fixBunched() {
+        final String[] rows = text.getText().toString().replace("\r\n", "\n").split("\n", -1);
+        final int n = rows.length;
+        final long[] time = new long[n];
+        final String[] body = new String[n];
+        final boolean[] stamped = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            time[i] = -1;
+            body[i] = rows[i];
+            Matcher m = FIRST_STAMP.matcher(rows[i]);
+            if (!m.find() || WORD_STAMP.matcher(rows[i]).find()) continue;
+            long frac = 0;
+            String f = m.group(4);
+            if (f != null) frac = Long.parseLong((f + "00").substring(0, 3));
+            time[i] = (Long.parseLong(m.group(2)) * 60 + Long.parseLong(m.group(3))) * 1000 + frac;
+            body[i] = rows[i].substring(m.end());
+            stamped[i] = true;
+        }
+        int fixed = 0;
+        int i = 0;
+        while (i < n) {
+            if (!stamped[i]) { i++; continue; }
+            int j = i;
+            while (j + 1 < n && stamped[j + 1] && time[j + 1] - time[j] < 1500 && time[j + 1] >= time[j]) j++;
+            // a trailing empty line is the end marker, not part of the run
+            int last = j;
+            while (last > i && body[last].trim().isEmpty()) last--;
+            int count = last - i + 1;
+            if (count >= 3) {
+                long boundary;
+                int next = last + 1;
+                while (next < n && !stamped[next]) next++;
+                boolean tail = true;
+                for (int k = last + 1; k < n; k++) if (stamped[k] && !body[k].trim().isEmpty()) tail = false;
+                if (!tail && next < n) boundary = time[next];
+                else boundary = durationMs > 0 ? durationMs - 300 : time[i] + count * 3500L;
+                long span = boundary - time[i];
+                if (span >= count * 1500L) {
+                    double total = 0;
+                    for (int k = i; k <= last; k++) total += Math.max(8, body[k].trim().length());
+                    double acc = 0;
+                    for (int k = i; k <= last; k++) {
+                        time[k] = time[i] + Math.round(span * acc / total);
+                        acc += Math.max(8, body[k].trim().length());
+                    }
+                    for (int k = last + 1; k <= j; k++) {
+                        if (body[k].trim().isEmpty() && tail && durationMs > 0) time[k] = boundary;
+                    }
+                    fixed += count;
+                }
+            }
+            i = j + 1;
+        }
+        if (fixed == 0) {
+            Toast.makeText(this, "No bunched lines found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        for (int k = 0; k < n; k++) {
+            if (k > 0) out.append('\n');
+            out.append(stamped[k] ? stampText(time[k]) + body[k] : rows[k]);
+        }
+        text.setText(out.toString());
+        Toast.makeText(this, fixed + " lines spread out. Check them, then Save (Cancel throws it away)",
+                Toast.LENGTH_LONG).show();
     }
 
     private String safeFileName() {
