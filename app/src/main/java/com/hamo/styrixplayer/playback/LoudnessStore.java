@@ -13,6 +13,23 @@ final class LoudnessStore {
         return c.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE);
     }
 
+    /** Quick estimate from part of the song; used until the full measurement is done. */
+    static boolean hasQuick(Context c, String id) {
+        return sp(c).contains("q" + id);
+    }
+
+    static void putQuick(Context c, String id, float lufs, float peak) {
+        sp(c).edit().putFloat("q" + id, lufs).putFloat("r" + id, peak).apply();
+    }
+
+    static float quickLufs(Context c, String id) {
+        return sp(c).getFloat("q" + id, Float.NaN);
+    }
+
+    static float quickPeak(Context c, String id) {
+        return sp(c).getFloat("r" + id, 1f);
+    }
+
     static boolean has(Context c, String id) {
         return sp(c).contains("l" + id);
     }
