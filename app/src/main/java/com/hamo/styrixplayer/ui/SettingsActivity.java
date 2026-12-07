@@ -133,6 +133,20 @@ public class SettingsActivity extends BaseActivity {
                 .setMessage(com.hamo.styrixplayer.playback.Crossfader.log())
                 .setPositiveButton("OK", null)
                 .show());
+        addSwitch("Normalize volume",
+                "Brings quiet and loud songs to the same loudness. Each local song is measured once in the "
+                        + "background, so a new song may play unchanged for a few seconds.",
+                Prefs.NORMALIZE, false);
+        final TextView normValue = addValueRow("Target loudness",
+                "How loud songs end up. -14 is what most streaming apps use; lower is quieter.", normLabel());
+        ((View) normValue.getParent()).setOnClickListener(v -> pickNormTarget(normValue));
+        final View normRow = inflateRow("Measure all songs", normStatus());
+        normSummary = normRow.findViewById(R.id.row_summary);
+        normRow.setOnClickListener(v -> {
+            com.hamo.styrixplayer.playback.Normalizer.analyzeAll(this);
+            normSummary.removeCallbacks(normPoll);
+            normSummary.post(normPoll);
+        });
         addSwitch("Remember speed per song",
                 "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
         addLocalLyricsSwitch();
@@ -591,6 +605,64 @@ public class SettingsActivity extends BaseActivity {
     private void updateYtRows() {
         ytValue.setText(ytLabel());
         ytSignOutRow.setVisibility(YtAuth.isSignedIn(this) ? View.VISIBLE : View.GONE);
+    }
+
+    private TextView normSummary;
+    private final Runnable normPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (normSummary == null) return;
+            normSummary.setText(normStatus());
+            if (com.hamo.styrixplayer.playback.Normalizer.pending() > 0) normSummary.postDelayed(this, 800);
+        }
+    };
+
+    private String normLabel() {
+        return com.hamo.styrixplayer.playback.Normalizer.target(this) + " LUFS";
+    }
+
+    private String normStatus() {
+        int done = com.hamo.styrixplayer.playback.Normalizer.analyzed(this);
+        int total = com.hamo.styrixplayer.data.Library.isLoaded() ? com.hamo.styrixplayer.data.Library.all().size() : 0;
+        int pending = com.hamo.styrixplayer.playback.Normalizer.pending();
+        return I18n.t("Measures every song now instead of when it first plays.") + " "
+                + done + (total > 0 ? " / " + total : "") + (pending > 0 ? " (" + pending + " left)" : "");
+    }
+
+    private void pickNormTarget(final TextView valueView) {
+        final float d = getResources().getDisplayMetrics().density;
+        final LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding((int) (24 * d), (int) (16 * d), (int) (24 * d), (int) (8 * d));
+        final TextView label = new TextView(this);
+        label.setTextSize(22);
+        label.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        col.addView(label);
+        final com.google.android.material.slider.Slider slider = new com.google.android.material.slider.Slider(this);
+        slider.setValueFrom(-20f);
+        slider.setValueTo(-8f);
+        slider.setStepSize(1f);
+        slider.setValue(Math.max(-20, Math.min(-8, com.hamo.styrixplayer.playback.Normalizer.target(this))));
+        col.addView(slider);
+        label.setText(normLabel());
+        slider.addOnChangeListener((sl, v, user) -> {
+            Prefs.setInt(this, Prefs.NORM_TARGET, Math.round(v));
+            label.setText(normLabel());
+            valueView.setText(normLabel());
+            com.hamo.styrixplayer.playback.Normalizer.refresh();
+        });
+        new ThemedDialogBuilder(this)
+                .setTitle("Target loudness")
+                .setView(col)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    @Override
+    protected void onPause() {
+        com.hamo.styrixplayer.playback.Normalizer.refresh();
+        if (normSummary != null) normSummary.removeCallbacks(normPoll);
+        super.onPause();
     }
 
     private String xfLabel() {

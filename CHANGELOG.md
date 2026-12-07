@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.40.0
+- New: Normalize volume (Settings > Playback). Quiet and loud songs are brought to the same loudness, so you stop reaching for the volume button. Local songs are measured once in the background (the song playing and the next three first), then played with the right gain. Target loudness is a slider (-14 is the streaming standard). "Measure all songs" measures the whole library now. It also works through crossfades. YouTube streams are not changed. Off by default.
+
 ## 1.39.6
 - Changed: crossfade now only fades at the natural end of a song, and skipping is instant again. New switch "Also fade when I skip" (off by default) brings the skip fade back.
 
