@@ -271,6 +271,7 @@ public final class Crossfader implements Player.Listener {
      * runs doIt itself. False means do the skip right away.
      */
     public boolean beforeSkip(Runnable doIt) {
+        if (!Prefs.getBool(ctx, Prefs.XF_SKIP, false)) return false;
         if (state == SKIP_PRE) {
             Runnable r = pendingSkip;
             cancel();
@@ -412,6 +413,7 @@ public final class Crossfader implements Player.Listener {
                 || (oldPosition.mediaItem != null && newPosition.mediaItem != null
                 && !oldPosition.mediaItem.mediaId.equals(newPosition.mediaItem.mediaId));
         if (reason == Player.DISCONTINUITY_REASON_SEEK && otherSong && fadeMs() > 0
+                && Prefs.getBool(ctx, Prefs.XF_SKIP, false)
                 && oldPosition.positionMs >= MIN_PLAYED_MS && main.getPlayWhenReady()
                 && oldPosition.mediaItem != null) {
             startSkipFade(oldPosition.mediaItem, oldPosition.positionMs);

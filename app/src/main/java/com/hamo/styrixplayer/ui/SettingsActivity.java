@@ -123,6 +123,9 @@ public class SettingsActivity extends BaseActivity {
                 "Blends the end of a song into the next one. Off keeps gapless playback. "
                         + "The equalizer and reverb do not apply to the fading-out end.", xfLabel());
         ((View) xfValue.getParent()).setOnClickListener(v -> pickCrossfade(xfValue));
+        addSwitch("Also fade when I skip",
+                "Crossfade when you tap next, previous or pick a song. Off: skipping is instant, and only the end of a song fades.",
+                Prefs.XF_SKIP, false);
         final View xfLog = inflateRow("Crossfade log",
                 "What the crossfade did during the last songs. Send it if a fade sounds wrong.");
         xfLog.setOnClickListener(v -> new ThemedDialogBuilder(this)
