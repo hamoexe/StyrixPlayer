@@ -36,7 +36,6 @@ import com.hamo.styrixplayer.lyrics.Lyrics;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -428,19 +427,6 @@ public class LyricsView extends ViewGroup {
     private boolean[] bg = new boolean[0];
     /** For a backing line: index of the main line it hangs under, or -1 when it stands on its own. */
     private int[] parentOf = new int[0];
-    /**
-     * Several backing lines under one main line share ONE spot under it: they sit on top of each other
-     * and cross-fade as each one's time comes. stackHead = first line of the stack, stackSize (by head) =
-     * how many. Stacks whose lines are crumbled together (stamped < 1.2 s apart) are hidden instead.
-     */
-    private int[] stackHead = new int[0], stackSize = new int[0];
-    private boolean[] hiddenBg = new boolean[0];
-    /**
-     * Backing lines take no room until their time: ex = how open (0..1) the slot under the main line is,
-     * slotH = full height of that slot, dtop = where each line sits right now (moves as slots open/close).
-     */
-    private float[] ex = new float[0], slotH = new float[0], dtop = new float[0];
-    private float dynContent;
     private float[] ls = new float[0];       // each line's own scroll (cascade)
     private float[] lv = new float[0];       // ...and its velocity (spring)
     private float[] drawnTop = new float[0]; // final non-overlapping on-screen top for each line
@@ -571,8 +557,8 @@ public class LyricsView extends ViewGroup {
         switch (l.state) {
             case SYNCED:
             case PLAIN:
+                lines = l.lines;
                 synced = l.state == Lyrics.State.SYNCED;
-                lines = synced ? splitInlineBacking(l.lines) : l.lines;
                 offsetMs = l.offsetMs;
                 buildLines();
                 status.setVisibility(GONE);
@@ -617,9 +603,6 @@ public class LyricsView extends ViewGroup {
         offsetMs = 0;
         rtl = new boolean[0];
         tops = new int[0];
-        ex = new float[0];
-        slotH = new float[0];
-        dtop = new float[0];
         blurLevel = new int[0];
         ls = new float[0];
         lv = new float[0];
@@ -637,9 +620,6 @@ public class LyricsView extends ViewGroup {
         final int n = lines.size();
         rtl = new boolean[n];
         tops = new int[n];
-        ex = new float[n];
-        slotH = new float[n];
-        dtop = new float[n];
         blurLevel = new int[n];
         ls = new float[n];
         lv = new float[n];
@@ -664,22 +644,6 @@ public class LyricsView extends ViewGroup {
             // hangs under the main line above it, unless an instrumental gap or a long pause came between
             if (k >= 0 && !lines.get(k).text.isEmpty()
                     && lines.get(i).timeMs - lines.get(k).timeMs <= BG_REACH_MS) parentOf[i] = k;
-        }
-        stackHead = new int[n];
-        stackSize = new int[n];
-        hiddenBg = new boolean[n];
-        for (int i = 0; i < n; i++) {
-            stackHead[i] = i;
-            if (bg[i] && parentOf[i] >= 0 && i > 0 && bg[i - 1] && parentOf[i - 1] == parentOf[i]) {
-                stackHead[i] = stackHead[i - 1];
-            }
-            stackSize[stackHead[i]]++;
-        }
-        for (int i = 0; i < n; i++) {
-            if (stackHead[i] == i || stackSize[stackHead[i]] < 2) continue;
-            if (lines.get(i).timeMs - lines.get(i - 1).timeMs < 1200) {
-                for (int k = stackHead[i]; k < n && stackHead[k] == stackHead[i]; k++) hiddenBg[k] = true;
-            }
         }
         for (int i = 0; i < n; i++) {
             String text = lines.get(i).text;
@@ -753,91 +717,6 @@ public class LyricsView extends ViewGroup {
     }
 
     private static final long BG_REACH_MS = 12000L;
-    private static final Pattern INLINE_BG = Pattern.compile("^(.*\\S)\\s+(\\([^()]+\\)[\\p{Punct}\\s]*)$",
-            Pattern.DOTALL);
-
-    /**
-     * Many sources put the backing vocal inside the line: "Promise I'll be kind (no)". Cut such a line in
-     * two, the main part and a "(no)" line that follows it, so the backing part can hang under the line.
-     * Word timing is kept: each word goes with the part it belongs to.
-     */
-    static List<LrcParser.Line> splitInlineBacking(List<LrcParser.Line> in) {
-        final List<LrcParser.Line> out = new ArrayList<>(in.size() + 8);
-        for (int i = 0; i < in.size(); i++) {
-            final LrcParser.Line l = in.get(i);
-            final Matcher m = INLINE_BG.matcher(l.text);
-            if (l.text.isEmpty() || isBackground(l.text) || !m.matches()) {
-                out.add(l);
-                continue;
-            }
-            final int cut = m.start(2);                     // where "(…)" starts in the original text
-            final String main = l.text.substring(0, m.end(1));
-            final String back = l.text.substring(cut);
-            final long nextT = i + 1 < in.size() ? in.get(i + 1).timeMs : Long.MAX_VALUE;
-            long backT;
-            LrcParser.Syl[] mainSyl = null, backSyl = null;
-            if (l.syl != null && l.syl.length > 0) {
-                final List<LrcParser.Syl> a = new ArrayList<>(), b = new ArrayList<>();
-                for (LrcParser.Syl y : l.syl) {
-                    if (y.start >= cut) {
-                        b.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start - cut, Math.min(y.end, l.text.length()) - cut));
-                    } else {
-                        a.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start, Math.min(y.end, main.length())));
-                    }
-                }
-                if (a.isEmpty() || b.isEmpty()) {
-                    out.add(l);
-                    continue;
-                }
-                mainSyl = a.toArray(new LrcParser.Syl[0]);
-                backSyl = b.toArray(new LrcParser.Syl[0]);
-                backT = backSyl[0].timeMs;
-            } else {
-                final long span = Math.min(nextT - l.timeMs, 2500L + l.text.length() * 90L);
-                backT = l.timeMs + Math.round(span * (main.length() / (double) l.text.length()));
-            }
-            if (backT <= l.timeMs + 200 || backT >= nextT) {   // no room for a separate line
-                out.add(l);
-                continue;
-            }
-            out.add(new LrcParser.Line(l.timeMs, main, mainSyl));
-            out.add(new LrcParser.Line(backT, back, backSyl));
-        }
-        return out;
-    }
-
-    /** A line that takes no row of its own: later lines of a backing stack, and crumbled (hidden) ones. */
-    /** A backing line (or stack) hanging under a main line: its slot opens only while it is sung. */
-    private boolean isCollapsible(int i) {
-        return i < bg.length && bg[i] && parentOf[i] >= 0 && !hiddenBg[i] && stackHead[i] == i;
-    }
-
-    /** Where every line sits right now, with the backing slots as open as they currently are. */
-    private void recomputeDyn() {
-        float y = anchorY;
-        for (int i = 0; i < dtop.length; i++) {
-            if (isOverlay(i)) {
-                dtop[i] = i > 0 && !hiddenBg[i] ? dtop[stackHead[i]] : y;
-                continue;
-            }
-            dtop[i] = y;
-            y += slotH[i] * (isCollapsible(i) ? ex[i] : 1f);
-        }
-        dynContent = y + (int) (getHeight() * 0.72f);
-    }
-
-    private boolean isOverlay(int i) {
-        if (i >= hiddenBg.length) return false;
-        return hiddenBg[i] || (stackHead[i] != i && stackSize[stackHead[i]] >= 2);
-    }
-
-    /** Which line of a backing stack is on show now. */
-    private int stackSlot(int head, int idx) {
-        final int last = head + stackSize[head] - 1;
-        if (idx >= head && idx <= last) return idx;
-        if (idx > last) return last;
-        return head;
-    }
     private static final Pattern BG_LINE = Pattern.compile("^\\(.+\\)[\\p{Punct}\\s]*$", Pattern.DOTALL);
 
     /** A whole line in brackets, "(It's gonna feel so good)", is a backing vocal. */
@@ -877,24 +756,11 @@ public class LyricsView extends ViewGroup {
         int textW = Math.max(0, w - 2 * padH);
         int y = anchorY;
         for (int i = 0; i < views.size(); i++) {
-            views.get(i).measure(MeasureSpec.makeMeasureSpec(textW, MeasureSpec.EXACTLY),
+            LineView v = views.get(i);
+            v.measure(MeasureSpec.makeMeasureSpec(textW, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        }
-        for (int i = 0; i < views.size(); i++) {
-            if (isOverlay(i)) {                       // shares the spot of its stack's first line, or hidden
-                tops[i] = i > 0 && !hiddenBg[i] ? tops[stackHead[i]] : y;
-                slotH[i] = 0f;
-                continue;
-            }
-            int hgt = views.get(i).getMeasuredHeight();
-            if (stackSize[i] >= 2 && !hiddenBg[i]) {
-                for (int k = i + 1; k < views.size() && stackHead[k] == i; k++) {
-                    hgt = Math.max(hgt, views.get(k).getMeasuredHeight());
-                }
-            }
             tops[i] = y;
-            slotH[i] = hgt;
-            y += hgt;
+            y += v.getMeasuredHeight();
         }
         contentH = y + (int) (h * 0.72f);
         status.measure(MeasureSpec.makeMeasureSpec(Math.max(0, w - dp(32)), MeasureSpec.AT_MOST),
@@ -1018,8 +884,7 @@ public class LyricsView extends ViewGroup {
 
         boolean animating = false;
         final long now = SystemClock.uptimeMillis();
-        recomputeDyn();
-        final float maxScroll = Math.max(0, dynContent - h);
+        final float maxScroll = Math.max(0, contentH - h);
 
         final double pos = synced ? clock(c, frameMs) : 0;
         int idx = -1;
@@ -1065,7 +930,7 @@ public class LyricsView extends ViewGroup {
         } else {
             // a backing line shows under its main line, so the main line keeps the focus while it is sung
             final int focusIdx = focusOf(idx);
-            float want = focusIdx < 0 ? 0f : dtop[focusIdx] - anchorY;
+            float want = focusIdx < 0 ? 0f : tops[focusIdx] - anchorY;
             target = Math.max(0f, Math.min(maxScroll, want));
             final float limit = 2.5f * h;
             for (int i = 0; i < n; i++) {
@@ -1134,16 +999,7 @@ public class LyricsView extends ViewGroup {
         float previousVisualBottom = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < n; i++) {
             final LineView v = views.get(i);
-            // a backing slot opens while its line is sung (or while browsing), and takes no room otherwise
-            if (isCollapsible(i)) {
-                final boolean on = !synced || userMode
-                        || (stackSize[i] >= 2 ? idx >= i && idx < i + stackSize[i] : idx == i);
-                final float tgt = on ? 1f : 0f;
-                ex[i] += (tgt - ex[i]) * (snap ? 1f : 1f - (float) Math.exp(-dt / 150f));
-                if (Math.abs(tgt - ex[i]) > 0.003f) animating = true;
-                else ex[i] = tgt;
-            }
-            final float rawTop = dtop[i] - ls[i];
+            final float rawTop = tops[i] - ls[i];
             float tA, tS, tB;
             if (!synced) {
                 tA = 0.95f;
@@ -1186,16 +1042,6 @@ public class LyricsView extends ViewGroup {
                     tS = 0.92f;
                     tB = Math.min(-d, 4) * blurStep;
                 }
-            }
-            if (hiddenBg[i]) {                // crumbled backing lines: show nothing
-                tA = 0f;
-                tB = 0f;
-            } else if (stackSize[stackHead[i]] >= 2
-                    && (synced && !userMode ? stackSlot(stackHead[i], idx) != i : stackHead[i] != i)) {
-                tA = 0f;                      // only one line of the stack shows; the others fade away
-            }
-            if (bg[i] && parentOf[i] >= 0 && !hiddenBg[i]) {
-                tA = Math.min(tA, ex[stackHead[i]]);     // fades in as its slot opens
             }
             if (gapV > 0.001f) {              // long gap: soften and blur everything
                 tA *= 1f - 0.35f * gapV;
@@ -1251,15 +1097,11 @@ public class LyricsView extends ViewGroup {
             final float halfHeight = v.getHeight() * 0.5f;
             final float scaledTopInset = halfHeight * (1f - scaleY);
             float finalTop = rawTop;
-            final boolean overlay = isOverlay(i);
-            if (!overlay && previousVisualBottom != Float.NEGATIVE_INFINITY) {
+            if (previousVisualBottom != Float.NEGATIVE_INFINITY) {
                 finalTop = Math.max(finalTop, previousVisualBottom - scaledTopInset);
             }
             drawnTop[i] = finalTop;
-            if (!overlay) {
-                previousVisualBottom = finalTop + halfHeight * (1f + scaleY) * (isCollapsible(i) ? ex[i] : 1f);
-            }
-            final float slide = bg[i] && parentOf[i] >= 0 ? -dp(8) * (1f - ex[stackHead[i]]) : 0f;
+            previousVisualBottom = finalTop + halfHeight * (1f + scaleY);
             final boolean off = finalTop > h + margin || finalTop + v.getHeight() < -margin;
 
             // Off-screen lines must still get their transform. Skipping them left lines that were
@@ -1269,7 +1111,7 @@ public class LyricsView extends ViewGroup {
             v.setAlpha(curA[i]);
             v.setScaleX(curS[i]);
             v.setScaleY(curS[i]);
-            v.setTranslationY(finalTop - tops[i] + slide);
+            v.setTranslationY(finalTop - tops[i]);
             if (!off) applyBlur(i, v, curB[i]);
         }
         if (gapV > 0.001f && idx + 1 < n) {
@@ -1448,7 +1290,6 @@ public class LyricsView extends ViewGroup {
         if (c == null || !synced) return;
         for (int i = 0; i < views.size(); i++) {
             LineView v = views.get(i);
-            if (curA[i] < 0.3f) continue;              // a closed backing slot or a faded-out line can't be hit
             float scaleY = Math.max(0.01f, Math.min(1f, curS[i]));
             float top = drawnTop[i] + v.getHeight() * (1f - scaleY) * 0.5f;
             float bottom = top + v.getHeight() * scaleY;
