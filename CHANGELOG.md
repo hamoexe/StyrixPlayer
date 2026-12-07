@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.4
+- Fixed: at the end of a song the fade repeated the last fraction of a second. The fading copy is now lined up with the real playback before it takes over.
+- Changed: on a skip, the fading copy measures how late it starts and learns to compensate, so the old song continues without a hiccup.
+
 ## 1.39.3
 - Fixed: the silence when skipping with crossfade on. The old song now keeps playing until the fading copy has taken over, and only then does the skip happen, so there is no gap. A skip can take a split second longer because of that.
 
