@@ -15,7 +15,6 @@ import androidx.media3.common.Timeline;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.RenderersFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import com.hamo.styrixplayer.data.Prefs;
@@ -48,7 +47,7 @@ public final class Crossfader implements Player.Listener {
     private final Context ctx;
     private final ExoPlayer main;
     private final DataSource.Factory upstream;
-    private final RenderersFactory renderers;
+    private final AudioRenderers renderers;
     private long skipWait;       // uptime when a skip fade started waiting for the tail
     private final AudioAttributes attrs;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -92,7 +91,7 @@ public final class Crossfader implements Player.Listener {
     }
 
     Crossfader(Context ctx, ExoPlayer main, DataSource.Factory upstream, AudioAttributes attrs,
-              RenderersFactory renderers) {
+              AudioRenderers renderers) {
         this.renderers = renderers;
         this.ctx = ctx.getApplicationContext();
         this.main = main;
@@ -184,6 +183,7 @@ public final class Crossfader implements Player.Listener {
                     onError.run();
                 }
             });
+            if (renderers.lastGain != null) renderers.lastGain.setGainDb(Normalizer.gainDbFor(ctx, item), true);
             t.setAudioSessionId(main.getAudioSessionId());
             t.setVolume(0f);
             t.setPlaybackParameters(main.getPlaybackParameters());
