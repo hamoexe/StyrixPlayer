@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.37.1
+- Fixed: the keyboard covered the lyrics text in the lyrics editor. The text box now sits above the keyboard, and the Import / Sync buttons and the hint fold away while you type to give it room.
+
 ## 1.37.0
 - New: lyrics sync remembers how you split words into parts. Split a word once ("a|ni|ma|ted") and the same word in every other line (a repeated chorus) is split the same way, with its own timing slot ready. Advanced > "Copy my splits to repeated words" does it on demand for splits you made earlier.
 
