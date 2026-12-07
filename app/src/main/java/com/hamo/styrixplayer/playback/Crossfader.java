@@ -39,7 +39,7 @@ public final class Crossfader implements Player.Listener {
 
     private static final int IDLE = 0, PREP = 1, RUN = 2, FADING = 3, SKIP = 4, SKIP_PRE = 5;
     /** The tail starts this long before the fade point so its audio output is warm. */
-    private static final long PRE_MS = 500;
+    private static final long PRE_MS = 1400;
     /** A skip only crossfades if the old song was played at least this long. */
     private static final long MIN_PLAYED_MS = 3000;
     /** How long before the fade starts the tail player begins loading. */
@@ -65,6 +65,11 @@ public final class Crossfader implements Player.Listener {
     private Runnable pendingSkip; // the user's skip, held back until the tail is ready
     private long preStart;
     private boolean preSeeked;
+    private long lastSync;
+    private int syncs;
+    /** How far ahead the tail is seeked on a skip, to cover its start-up delay. Learns on its own. */
+    private static long ahead = 80;
+    private long calPos = -1, calAt;   // check the tail's lag a moment after a skip takeover
     private boolean seeked;      // natural fade: main already jumped to the next song
 
     private static final StringBuilder LOG = new StringBuilder();
@@ -208,10 +213,29 @@ public final class Crossfader implements Player.Listener {
                 return;
             }
             tail.play(); // still silent, runs in sync with the main player
+            lastSync = SystemClock.uptimeMillis();
+            syncs = 0;
             note("tail started: main " + st(main) + " tail " + st(tail));
             state = RUN;
         }
-        if (pos < startPos) { later(30); return; }
+        long now = SystemClock.uptimeMillis();
+        // While still silent, line the tail up with the main player (it starts a little late).
+        if (pos < startPos - 350 && syncs < 4 && now - lastSync > 300
+                && tail.getPlaybackState() == Player.STATE_READY) {
+            long drift = pos - tail.getCurrentPosition();
+            lastSync = now;
+            if (Math.abs(drift) > 15) {
+                syncs++;
+                note("sync: tail behind by " + drift + "ms");
+                tail.seekTo(Math.max(0, tail.getCurrentPosition() + drift + 70));
+            }
+        }
+        if (pos < startPos) { later(20); return; }
+        if (tail.getPlaybackState() != Player.STATE_READY) {
+            if (pos > startPos + 300) abortCurrent(); else later(10);
+            return;
+        }
+        note("handoff: main pos" + pos + " tail pos" + tail.getCurrentPosition());
         startFade(true);
     }
 
@@ -284,7 +308,7 @@ public final class Crossfader implements Player.Listener {
         if (!preSeeked) {
             // catch up with the main player, which kept playing while the tail loaded
             preSeeked = true;
-            tail.seekTo(main.getCurrentPosition() + 80);
+            tail.seekTo(main.getCurrentPosition() + ahead);
             later(10);
             return;
         }
@@ -292,6 +316,8 @@ public final class Crossfader implements Player.Listener {
         pendingSkip = null;
         ignoreUntil = now + 1500;
         state = SKIP;
+        calPos = main.getCurrentPosition();
+        calAt = now;
         startFade(false);
         if (r != null) r.run();
     }
@@ -323,6 +349,12 @@ public final class Crossfader implements Player.Listener {
         if (!main.getPlayWhenReady()) { cancel(); return; }
         if (tail != null && tail.getPlaybackState() == Player.STATE_ENDED) dropTail();
         long now = SystemClock.uptimeMillis();
+        if (calPos >= 0 && tail != null && now - calAt >= 350) {
+            long lag = calPos + (now - calAt) - tail.getCurrentPosition();
+            ahead = Math.max(0, Math.min(500, ahead + lag * 2 / 3));
+            note("skip: tail lag " + lag + "ms, next seek-ahead " + ahead + "ms");
+            calPos = -1;
+        }
         if (!seeked && now >= fadeStart) {
             seeked = true;
             main.seekToNextMediaItem();
@@ -339,6 +371,7 @@ public final class Crossfader implements Player.Listener {
     /** Drops the tail player and puts the main volume back. */
     private void cancel() {
         h.removeCallbacks(tick);
+        calPos = -1;
         state = IDLE;
         pendingSkip = null;
         dropTail();
