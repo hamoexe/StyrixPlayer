@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.38.0
+- New: backing vocals. A lyric line that is entirely in brackets, like "(It's gonna feel so good)", now shows small and hangs right under the line it follows. The main line stays in focus while it is sung; the backing line sits there dimmed and lights up at its own time. Backing lines after an instrumental gap (or more than 12 s after a line) stand on their own as small lines.
+
 ## 1.37.1
 - Fixed: the keyboard covered the lyrics text in the lyrics editor. The text box now sits above the keyboard, and the Import / Sync buttons and the hint fold away while you type to give it room.
 
