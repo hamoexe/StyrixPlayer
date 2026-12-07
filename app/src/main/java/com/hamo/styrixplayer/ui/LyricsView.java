@@ -427,6 +427,13 @@ public class LyricsView extends ViewGroup {
     private boolean[] bg = new boolean[0];
     /** For a backing line: index of the main line it hangs under, or -1 when it stands on its own. */
     private int[] parentOf = new int[0];
+    /**
+     * Several backing lines under one main line share ONE spot under it: they sit on top of each other
+     * and cross-fade as each one's time comes. stackHead = first line of the stack, stackSize (by head) =
+     * how many. Stacks whose lines are crumbled together (stamped < 1.2 s apart) are hidden instead.
+     */
+    private int[] stackHead = new int[0], stackSize = new int[0];
+    private boolean[] hiddenBg = new boolean[0];
     private float[] ls = new float[0];       // each line's own scroll (cascade)
     private float[] lv = new float[0];       // ...and its velocity (spring)
     private float[] drawnTop = new float[0]; // final non-overlapping on-screen top for each line
@@ -645,6 +652,22 @@ public class LyricsView extends ViewGroup {
             if (k >= 0 && !lines.get(k).text.isEmpty()
                     && lines.get(i).timeMs - lines.get(k).timeMs <= BG_REACH_MS) parentOf[i] = k;
         }
+        stackHead = new int[n];
+        stackSize = new int[n];
+        hiddenBg = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            stackHead[i] = i;
+            if (bg[i] && parentOf[i] >= 0 && i > 0 && bg[i - 1] && parentOf[i - 1] == parentOf[i]) {
+                stackHead[i] = stackHead[i - 1];
+            }
+            stackSize[stackHead[i]]++;
+        }
+        for (int i = 0; i < n; i++) {
+            if (stackHead[i] == i || stackSize[stackHead[i]] < 2) continue;
+            if (lines.get(i).timeMs - lines.get(i - 1).timeMs < 1200) {
+                for (int k = stackHead[i]; k < n && stackHead[k] == stackHead[i]; k++) hiddenBg[k] = true;
+            }
+        }
         for (int i = 0; i < n; i++) {
             String text = lines.get(i).text;
             final boolean small = bg[i];
@@ -717,6 +740,20 @@ public class LyricsView extends ViewGroup {
     }
 
     private static final long BG_REACH_MS = 12000L;
+
+    /** A line that takes no row of its own: later lines of a backing stack, and crumbled (hidden) ones. */
+    private boolean isOverlay(int i) {
+        if (i >= hiddenBg.length) return false;
+        return hiddenBg[i] || (stackHead[i] != i && stackSize[stackHead[i]] >= 2);
+    }
+
+    /** Which line of a backing stack is on show now. */
+    private int stackSlot(int head, int idx) {
+        final int last = head + stackSize[head] - 1;
+        if (idx >= head && idx <= last) return idx;
+        if (idx > last) return last;
+        return head;
+    }
     private static final Pattern BG_LINE = Pattern.compile("^\\(.+\\)[\\p{Punct}\\s]*$", Pattern.DOTALL);
 
     /** A whole line in brackets, "(It's gonna feel so good)", is a backing vocal. */
@@ -756,11 +793,22 @@ public class LyricsView extends ViewGroup {
         int textW = Math.max(0, w - 2 * padH);
         int y = anchorY;
         for (int i = 0; i < views.size(); i++) {
-            LineView v = views.get(i);
-            v.measure(MeasureSpec.makeMeasureSpec(textW, MeasureSpec.EXACTLY),
+            views.get(i).measure(MeasureSpec.makeMeasureSpec(textW, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        }
+        for (int i = 0; i < views.size(); i++) {
+            if (isOverlay(i)) {                       // shares the spot of its stack's first line, or hidden
+                tops[i] = i > 0 && !hiddenBg[i] ? tops[stackHead[i]] : y;
+                continue;
+            }
+            int hgt = views.get(i).getMeasuredHeight();
+            if (stackSize[i] >= 2 && !hiddenBg[i]) {
+                for (int k = i + 1; k < views.size() && stackHead[k] == i; k++) {
+                    hgt = Math.max(hgt, views.get(k).getMeasuredHeight());
+                }
+            }
             tops[i] = y;
-            y += v.getMeasuredHeight();
+            y += hgt;
         }
         contentH = y + (int) (h * 0.72f);
         status.measure(MeasureSpec.makeMeasureSpec(Math.max(0, w - dp(32)), MeasureSpec.AT_MOST),
@@ -1043,6 +1091,13 @@ public class LyricsView extends ViewGroup {
                     tB = Math.min(-d, 4) * blurStep;
                 }
             }
+            if (hiddenBg[i]) {                // crumbled backing lines: show nothing
+                tA = 0f;
+                tB = 0f;
+            } else if (stackSize[stackHead[i]] >= 2
+                    && (synced && !userMode ? stackSlot(stackHead[i], idx) != i : stackHead[i] != i)) {
+                tA = 0f;                      // only one line of the stack shows; the others fade away
+            }
             if (gapV > 0.001f) {              // long gap: soften and blur everything
                 tA *= 1f - 0.35f * gapV;
                 tB = Math.max(tB, gapV * 4f * blurStep);
@@ -1097,11 +1152,12 @@ public class LyricsView extends ViewGroup {
             final float halfHeight = v.getHeight() * 0.5f;
             final float scaledTopInset = halfHeight * (1f - scaleY);
             float finalTop = rawTop;
-            if (previousVisualBottom != Float.NEGATIVE_INFINITY) {
+            final boolean overlay = isOverlay(i);
+            if (!overlay && previousVisualBottom != Float.NEGATIVE_INFINITY) {
                 finalTop = Math.max(finalTop, previousVisualBottom - scaledTopInset);
             }
             drawnTop[i] = finalTop;
-            previousVisualBottom = finalTop + halfHeight * (1f + scaleY);
+            if (!overlay) previousVisualBottom = finalTop + halfHeight * (1f + scaleY);
             final boolean off = finalTop > h + margin || finalTop + v.getHeight() < -margin;
 
             // Off-screen lines must still get their transform. Skipping them left lines that were

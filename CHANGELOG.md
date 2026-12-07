@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.38.1
+- New: when several backing lines "(like this)" follow one main line, they now share one spot under it and cross-fade into each other as their times come, instead of stacking up and pushing the lyrics apart. If those lines are crumbled together (stamped less than 1.2 s apart) nothing is shown under the line.
+- New: lyrics editor > "Fix bunched lines". Finds runs of 3+ lines stamped less than 1.5 s apart (a source that crumbled the end of the song) and spreads them evenly, by text length, up to the next real line or the end of the song. Lines with word timing are left alone.
+
 ## 1.38.0
 - New: backing vocals. A lyric line that is entirely in brackets, like "(It's gonna feel so good)", now shows small and hangs right under the line it follows. The main line stays in focus while it is sung; the backing line sits there dimmed and lights up at its own time. Backing lines after an instrumental gap (or more than 12 s after a line) stand on their own as small lines.
 

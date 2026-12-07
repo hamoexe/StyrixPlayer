@@ -96,6 +96,15 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/le_fix"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:text="Fix bunched lines"
+            app:icon="@drawable/ic_tune" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/le_publish"
             style="@style/Widget.Material3.Button.TonalButton"
             android:visibility="gone"
