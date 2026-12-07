@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.40.1
+- Changed: volume normalization reacts much faster. A song that is about to play is measured before the rest of the library, and gets a quick estimate from 20 seconds of the song within about a second, so it no longer starts loud and then drops. The full measurement corrects it quietly afterwards.
+- Changed: with Normalize volume on, the whole library is now measured in the background automatically.
+
 ## 1.40.0
 - New: Normalize volume (Settings > Playback). Quiet and loud songs are brought to the same loudness, so you stop reaching for the volume button. Local songs are measured once in the background (the song playing and the next three first), then played with the right gain. Target loudness is a slider (-14 is the streaming standard). "Measure all songs" measures the whole library now. It also works through crossfades. YouTube streams are not changed. Off by default.
 
