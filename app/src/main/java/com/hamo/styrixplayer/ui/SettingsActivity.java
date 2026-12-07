@@ -22,9 +22,6 @@ import com.hamo.styrixplayer.yt.YtAuth;
 public class SettingsActivity extends BaseActivity {
 
     private static final String[] THEME_LABELS = {"System default", "Light", "Dark"};
-    private static final int[] XF_VALUES = {0, 2, 4, 6, 8, 10, 12};
-    private static final String[] XF_LABELS = {"Off", "2 seconds", "4 seconds", "6 seconds",
-            "8 seconds", "10 seconds", "12 seconds"};
     private static final int[] MIN_LEN_VALUES = {0, 15, 30, 60, 120};
     private static final String[] MIN_LEN_LABELS = {"Show everything", "15 seconds", "30 seconds",
             "1 minute", "2 minutes"};
@@ -125,19 +122,14 @@ public class SettingsActivity extends BaseActivity {
         final TextView xfValue = addValueRow("Crossfade",
                 "Blends the end of a song into the next one. Off keeps gapless playback. "
                         + "The equalizer and reverb do not apply to the fading-out end.", xfLabel());
-        ((View) xfValue.getParent()).setOnClickListener(v -> {
-            int current = Prefs.getInt(this, Prefs.CROSSFADE, 0);
-            int checked = 0;
-            for (int i = 0; i < XF_VALUES.length; i++) if (XF_VALUES[i] == current) checked = i;
-            new ThemedDialogBuilder(this)
-                    .setTitle("Crossfade length")
-                    .setSingleChoiceItems(XF_LABELS, checked, (dialog, which) -> {
-                        Prefs.setInt(this, Prefs.CROSSFADE, XF_VALUES[which]);
-                        xfValue.setText(xfLabel());
-                        dialog.dismiss();
-                    })
-                    .show();
-        });
+        ((View) xfValue.getParent()).setOnClickListener(v -> pickCrossfade(xfValue));
+        final View xfLog = inflateRow("Crossfade log",
+                "What the crossfade did during the last songs. Send it if a fade sounds wrong.");
+        xfLog.setOnClickListener(v -> new ThemedDialogBuilder(this)
+                .setTitle("Crossfade log")
+                .setMessage(com.hamo.styrixplayer.playback.Crossfader.log())
+                .setPositiveButton("OK", null)
+                .show());
         addSwitch("Remember speed per song",
                 "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
         addLocalLyricsSwitch();
@@ -599,9 +591,47 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private String xfLabel() {
-        int c = Prefs.getInt(this, Prefs.CROSSFADE, 0);
-        for (int i = 0; i < XF_VALUES.length; i++) if (XF_VALUES[i] == c) return XF_LABELS[i];
-        return c + " sec";
+        long ms = com.hamo.styrixplayer.playback.Crossfader.fadeMs(this);
+        if (ms <= 0) return "Off";
+        return (ms % 1000 == 0 ? String.valueOf(ms / 1000) : String.format(java.util.Locale.US, "%.1f", ms / 1000f))
+                + " sec";
+    }
+
+    /** Slider from Off to 12 seconds in half-second steps. */
+    private void pickCrossfade(final TextView valueView) {
+        final float d = getResources().getDisplayMetrics().density;
+        final LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding((int) (24 * d), (int) (16 * d), (int) (24 * d), (int) (8 * d));
+        final TextView label = new TextView(this);
+        label.setTextSize(22);
+        label.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        col.addView(label);
+        final com.google.android.material.slider.Slider slider = new com.google.android.material.slider.Slider(this);
+        slider.setValueFrom(0f);
+        slider.setValueTo(12f);
+        slider.setStepSize(0.5f);
+        slider.setValue(Math.min(12f, com.hamo.styrixplayer.playback.Crossfader.fadeMs(this) / 1000f));
+        col.addView(slider);
+        TextView hint = new TextView(this);
+        hint.setText(I18n.t("0 is off (normal gapless playback). Short songs use a shorter fade on their own."));
+        hint.setTextSize(12);
+        hint.setAlpha(0.7f);
+        hint.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        col.addView(hint);
+        final Runnable show = () -> label.setText(slider.getValue() <= 0 ? I18n.t("Off")
+                : String.format(java.util.Locale.US, "%.1f", slider.getValue()) + " " + I18n.t("seconds"));
+        show.run();
+        slider.addOnChangeListener((sl, v, user) -> {
+            Prefs.setInt(this, Prefs.CROSSFADE_MS, Math.round(v * 1000f));
+            show.run();
+            valueView.setText(xfLabel());
+        });
+        new ThemedDialogBuilder(this)
+                .setTitle("Crossfade length")
+                .setView(col)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private String minLenLabel() {
