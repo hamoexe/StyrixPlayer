@@ -365,7 +365,7 @@ public class PlaybackService extends MediaSessionService {
 
         ReverbProcessor.Settings.load(this);
         // Same audio output as the default one, plus the reverb and a listener that feeds the visualizer.
-        androidx.media3.exoplayer.DefaultRenderersFactory renderers = makeRenderers(true);
+        AudioRenderers renderers = makeRenderers(true);
         player = new ExoPlayer.Builder(this, renderers)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(upstream))
                 .setAudioAttributes(attrs, /* handleAudioFocus= */ true)
@@ -375,6 +375,7 @@ public class PlaybackService extends MediaSessionService {
                 .build();
         player.addListener(playerListener);
         EqEngine.attach(this, player.getAudioSessionId());
+        Normalizer.bindMain(this, player, renderers.lastGain);
         crossfader = new Crossfader(this, player, upstream, attrs, makeRenderers(false));
 
         // Tapping the notification opens the full-screen player
@@ -423,26 +424,9 @@ public class PlaybackService extends MediaSessionService {
      * service the moment playback pauses, and aggressive battery managers (HyperOS and friends)
      * kill it a minute later, taking the notification with it.
      */
-    /** Audio output with the reverb; the visualizer feed is only attached to the main player. */
-    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-    private androidx.media3.exoplayer.DefaultRenderersFactory makeRenderers(final boolean viz) {
-        return new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
-            @Override
-            protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(
-                    android.content.Context context, boolean enableFloatOutput,
-                    boolean enableAudioTrackPlaybackParams) {
-                androidx.media3.common.audio.AudioProcessor[] chain = viz
-                        ? new androidx.media3.common.audio.AudioProcessor[]{
-                                new ReverbProcessor(),
-                                new androidx.media3.exoplayer.audio.TeeAudioProcessor(SpectrumTap.get())}
-                        : new androidx.media3.common.audio.AudioProcessor[]{new ReverbProcessor()};
-                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                        .setEnableFloatOutput(enableFloatOutput)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                        .setAudioProcessors(chain)
-                        .build();
-            }
-        };
+    /** Audio output: normalization gain, reverb, and the visualizer feed on the main player only. */
+    private AudioRenderers makeRenderers(final boolean viz) {
+        return new AudioRenderers(this, viz);
     }
 
     @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
@@ -487,6 +471,7 @@ public class PlaybackService extends MediaSessionService {
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);
         if (crossfader != null) { crossfader.release(); crossfader = null; }
+        Normalizer.release();
         if (player != null) {
             if (player.getMediaItemCount() > 0) saveResume();
             player.removeListener(playerListener);

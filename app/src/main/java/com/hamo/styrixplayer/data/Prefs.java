@@ -14,6 +14,7 @@ public final class Prefs {
     public static final String COLOR_MODE = "color_mode";        // 0 wallpaper, 1 app, 2 custom, 3 ambient
     public static final String CUSTOM_COLOR = "custom_color";
     public static final String AMBIENT_SEED = "ambient_seed";    // last color taken from a cover
+    public static final String XF_SKIP = "crossfade_skip";       // also fade when the user skips (default off)
     public static final String CROSSFADE_MS = "crossfade_ms";    // -1 = not set yet, 0 = off
     public static final String CROSSFADE = "crossfade_sec";      // 0 = off
     public static final String MIN_LEN = "min_len_sec";          // hide songs shorter than

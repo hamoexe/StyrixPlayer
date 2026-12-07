@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.6
+- Changed: crossfade now only fades at the natural end of a song, and skipping is instant again. New switch "Also fade when I skip" (off by default) brings the skip fade back.
+
 ## 1.39.5
 - Fixed: when the next main line starts while a backing line "(...)" is still being sung (like Let It Happen, "(Try to get through it...)" under "Oh, but maybe I was ready"), the backing line used to fade and collapse while the next line slid over it. It now stays in place and lit until it is really over, and the next line waits below it. The same goes for a main line still being sung after the next one has started.
 
