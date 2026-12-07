@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.38.2
+- Changed: backing lines "(like this)" now take no room at all until their time. They slide open under the main line and fade in while sung, the lines below move down to make room, and when the line is over the slot closes again. While you scroll through the lyrics yourself they are all open so you can read them.
+
 ## 1.38.1
 - New: when several backing lines "(like this)" follow one main line, they now share one spot under it and cross-fade into each other as their times come, instead of stacking up and pushing the lyrics apart. If those lines are crumbled together (stamped less than 1.2 s apart) nothing is shown under the line.
 - New: lyrics editor > "Fix bunched lines". Finds runs of 3+ lines stamped less than 1.5 s apart (a source that crumbled the end of the song) and spreads them evenly, by text length, up to the next real line or the end of the song. Lines with word timing are left alone.
