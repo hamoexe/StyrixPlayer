@@ -37,7 +37,7 @@ import com.hamo.styrixplayer.data.Prefs;
 @UnstableApi
 public final class Crossfader implements Player.Listener {
 
-    private static final int IDLE = 0, PREP = 1, RUN = 2, FADING = 3, SKIP = 4;
+    private static final int IDLE = 0, PREP = 1, RUN = 2, FADING = 3, SKIP = 4, SKIP_PRE = 5;
     /** The tail starts this long before the fade point so its audio output is warm. */
     private static final long PRE_MS = 500;
     /** A skip only crossfades if the old song was played at least this long. */
@@ -62,6 +62,9 @@ public final class Crossfader implements Player.Listener {
     private String skipKey = ""; // song we gave up on, so we do not retry it in a loop
 
     private final Runnable tick = this::step;
+    private Runnable pendingSkip; // the user's skip, held back until the tail is ready
+    private long preStart;
+    private boolean preSeeked;
     private boolean seeked;      // natural fade: main already jumped to the next song
 
     private static final StringBuilder LOG = new StringBuilder();
@@ -119,6 +122,7 @@ public final class Crossfader implements Player.Listener {
         h.removeCallbacks(tick);
         if (state == FADING) { fadeStep(); return; }
         if (state == SKIP) { skipStep(); return; }
+        if (state == SKIP_PRE) { preStep(); return; }
         if (!main.getPlayWhenReady()) {
             if (state == PREP) cancel();
             return; // restarts from onPlayWhenReadyChanged
@@ -236,6 +240,62 @@ public final class Crossfader implements Player.Listener {
         fadeStep();
     }
 
+    /**
+     * Called before the user changes song. The old song keeps playing while the tail loads it at
+     * the same spot; when the tail is ready, it takes over the old song (fading out) and only then
+     * is the skip done, so there is no silence. Returns true if it took the skip over: it then
+     * runs doIt itself. False means do the skip right away.
+     */
+    public boolean beforeSkip(Runnable doIt) {
+        if (state == SKIP_PRE) {
+            Runnable r = pendingSkip;
+            cancel();
+            if (r != null) r.run();
+            return false;
+        }
+        if (state == PREP || state == RUN) cancel();
+        if (state != IDLE) return false;
+        MediaItem cur = main.getCurrentMediaItem();
+        if (fadeMs() <= 0 || cur == null || !main.getPlayWhenReady() || !main.isPlaying()
+                || main.isCurrentMediaItemLive() || main.getCurrentPosition() < MIN_PLAYED_MS) return false;
+        if (newTail(cur, main.getCurrentPosition(), () -> { if (state == SKIP_PRE) abortPre(); }) == null) return false;
+        pendingSkip = doIt;
+        preStart = SystemClock.uptimeMillis();
+        preSeeked = false;
+        state = SKIP_PRE;
+        later(20);
+        return true;
+    }
+
+    private void abortPre() {
+        Runnable r = pendingSkip;
+        pendingSkip = null;
+        ignoreUntil = SystemClock.uptimeMillis() + 1500; // plain skip, no second attempt
+        note("skip fade aborted: tail " + st(tail));
+        cancel();
+        if (r != null) r.run();
+    }
+
+    private void preStep() {
+        if (tail == null || !main.getPlayWhenReady()) { abortPre(); return; }
+        long now = SystemClock.uptimeMillis();
+        if (now - preStart > 900) { abortPre(); return; }
+        if (tail.getPlaybackState() != Player.STATE_READY) { later(15); return; }
+        if (!preSeeked) {
+            // catch up with the main player, which kept playing while the tail loaded
+            preSeeked = true;
+            tail.seekTo(main.getCurrentPosition() + 80);
+            later(10);
+            return;
+        }
+        Runnable r = pendingSkip;
+        pendingSkip = null;
+        ignoreUntil = now + 1500;
+        state = SKIP;
+        startFade(false);
+        if (r != null) r.run();
+    }
+
     private void skipStep() {
         if (tail == null || !main.getPlayWhenReady()) { cancel(); return; }
         if (tail.getPlaybackState() == Player.STATE_READY) {
@@ -280,6 +340,7 @@ public final class Crossfader implements Player.Listener {
     private void cancel() {
         h.removeCallbacks(tick);
         state = IDLE;
+        pendingSkip = null;
         dropTail();
         main.setVolume(1f);
         if (main.getPlayWhenReady()) later(500);
