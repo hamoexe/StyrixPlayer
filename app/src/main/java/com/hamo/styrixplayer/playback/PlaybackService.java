@@ -384,7 +384,33 @@ public class PlaybackService extends MediaSessionService {
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        mediaSession = new MediaSession.Builder(this, player)
+        // Skips and song changes from the app, notification and headset go through this wrapper so
+        // the crossfade can keep the old song sounding until it has taken over.
+        final androidx.media3.common.ForwardingPlayer sessionPlayer =
+                new androidx.media3.common.ForwardingPlayer(player) {
+                    private boolean fade(Runnable r) {
+                        return crossfader != null && crossfader.beforeSkip(r);
+                    }
+
+                    @Override public void seekToNext() {
+                        if (!hasNextMediaItem() || !fade(() -> PlaybackService.this.player.seekToNext())) PlaybackService.this.player.seekToNext();
+                    }
+                    @Override public void seekToNextMediaItem() {
+                        if (!hasNextMediaItem() || !fade(() -> PlaybackService.this.player.seekToNextMediaItem())) PlaybackService.this.player.seekToNextMediaItem();
+                    }
+                    @Override public void seekToPrevious() {
+                        if (PlaybackService.this.player.getCurrentPosition() > PlaybackService.this.player.getMaxSeekToPreviousPosition()
+                                || !fade(() -> PlaybackService.this.player.seekToPrevious())) PlaybackService.this.player.seekToPrevious();
+                    }
+                    @Override public void seekToPreviousMediaItem() {
+                        if (!fade(() -> PlaybackService.this.player.seekToPreviousMediaItem())) PlaybackService.this.player.seekToPreviousMediaItem();
+                    }
+                    @Override public void seekTo(int index, long positionMs) {
+                        if (index == PlaybackService.this.player.getCurrentMediaItemIndex()
+                                || !fade(() -> PlaybackService.this.player.seekTo(index, positionMs))) PlaybackService.this.player.seekTo(index, positionMs);
+                    }
+                };
+        mediaSession = new MediaSession.Builder(this, sessionPlayer)
                 .setCallback(callback)
                 .setSessionActivity(openPlayer)
                 .build();

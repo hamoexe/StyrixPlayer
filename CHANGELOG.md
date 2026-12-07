@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.39.3
+- Fixed: the silence when skipping with crossfade on. The old song now keeps playing until the fading copy has taken over, and only then does the skip happen, so there is no gap. A skip can take a split second longer because of that.
+
 ## 1.39.2
 - Changed: crossfade length is now a slider from Off to 12 seconds in half-second steps instead of a fixed list.
 - Changed: the jump to the next song now happens after the main output is already silent, to remove the small pause at the start of a fade.
