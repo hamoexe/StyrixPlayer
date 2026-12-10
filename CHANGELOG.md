@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.41.1
+- Changed: the Telegram link on the About page now opens the channel.
+
 ## 1.41.0
 - New: About page (Settings > About > StyrixPlayer). The app icon big, with its two rings slowly turning, the version, a few words about the app, and links to GitHub, the source and releases, Telegram and Styrics, plus a Check for updates button.
 
