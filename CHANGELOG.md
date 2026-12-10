@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.41.0
+- New: About page (Settings > About > StyrixPlayer). The app icon big, with its two rings slowly turning, the version, a few words about the app, and links to GitHub, the source and releases, Telegram and Styrics, plus a Check for updates button.
+
 ## 1.40.1
 - Changed: volume normalization reacts much faster. A song that is about to play is measured before the rest of the library, and gets a quick estimate from 20 seconds of the song within about a second, so it no longer starts loud and then drops. The full measurement corrects it quietly afterwards.
 - Changed: with Normalize volume on, the whole library is now measured in the background automatically.

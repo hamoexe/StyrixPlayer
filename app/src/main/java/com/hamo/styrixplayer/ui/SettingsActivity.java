@@ -262,8 +262,9 @@ public class SettingsActivity extends BaseActivity {
         checkRow.setOnClickListener(v -> com.hamo.styrixplayer.update.Updater.check(this, true));
 
         addSection("About");
-        addInfoRow("StyrixPlayer", "Version " + com.hamo.styrixplayer.AppInfo.VERSION_NAME
+        View aboutRow = inflateRow("StyrixPlayer", "Version " + com.hamo.styrixplayer.AppInfo.VERSION_NAME
                 + " (build " + com.hamo.styrixplayer.AppInfo.VERSION_CODE + ")");
+        aboutRow.setOnClickListener(v -> AboutOverlay.show(this));
     }
 
     private final androidx.activity.result.ActivityResultLauncher<String> backupSaver =
