@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.42.0
+- New: home-screen widget. Cover, title and artist with previous, play/pause and next buttons. The background takes a dark shade of the cover. It also shows the last song when the app is closed; tapping it opens the player. Add it from your launcher's widget list (StyrixPlayer).
+
 ## 1.41.1
 - Changed: the Telegram link on the About page now opens the channel.
 
