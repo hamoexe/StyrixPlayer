@@ -127,6 +127,17 @@ public class PlaybackService extends MediaSessionService {
             scheduleLayout();
             applyTrackSpeed(item);
             saveResume();
+            pushWidget();
+        }
+
+        @Override
+        public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata metadata) {
+            pushWidget();
+        }
+
+        @Override
+        public void onPlaybackStateChanged(int state) {
+            pushWidget();
         }
 
         @Override
@@ -134,6 +145,7 @@ public class PlaybackService extends MediaSessionService {
             handler.removeCallbacks(saveTicker);
             if (isPlaying) handler.postDelayed(saveTicker, 10_000);
             else saveResume();
+            pushWidget();
         }
 
         @Override
@@ -151,6 +163,14 @@ public class PlaybackService extends MediaSessionService {
             saveResume();
         }
     };
+
+    /** Tells the home-screen widget what is playing (a short delay merges bursts of changes). */
+    private final Runnable widgetPush = () -> PlayerWidget.push(this, player);
+
+    private void pushWidget() {
+        handler.removeCallbacks(widgetPush);
+        handler.postDelayed(widgetPush, 200);
+    }
 
     private final ResolvingDataSource.Resolver ytResolver = new ResolvingDataSource.Resolver() {
         @Override
@@ -467,6 +487,7 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         instance = null;
+        PlayerWidget.serviceStopped(this);
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);
