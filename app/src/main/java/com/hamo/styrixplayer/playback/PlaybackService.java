@@ -21,7 +21,8 @@ import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.MediaSession;
-import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.SessionCommand;
 import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionResult;
@@ -44,7 +45,7 @@ import java.io.IOException;
  * headset buttons. The service also owns the sleep timer, saves the session for
  * "resume", and applies per-track speed.
  */
-public class PlaybackService extends MediaSessionService {
+public class PlaybackService extends MediaLibraryService {
 
     /** Heart and download buttons in the media notification. */
     private static final String ACTION_FAV = "com.hamo.styrixplayer.NOTIF_FAV";
@@ -69,7 +70,9 @@ public class PlaybackService extends MediaSessionService {
     private static final SessionCommand SLEEP_COMMAND =
             new SessionCommand(ACTION_SLEEP_TIMER, Bundle.EMPTY);
 
-    private MediaSession mediaSession;
+    private MediaLibraryService.MediaLibrarySession mediaSession;
+    private final java.util.concurrent.ExecutorService browseExec =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private ExoPlayer player;
     private Crossfader crossfader;
 
@@ -237,11 +240,12 @@ public class PlaybackService extends MediaSessionService {
         }
     };
 
-    private final MediaSession.Callback callback = new MediaSession.Callback() {
+    private final MediaLibraryService.MediaLibrarySession.Callback callback =
+            new MediaLibraryService.MediaLibrarySession.Callback() {
         @Override
         public MediaSession.ConnectionResult onConnect(MediaSession session,
                                                        MediaSession.ControllerInfo controller) {
-            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                     .buildUpon()
                     .add(SLEEP_COMMAND)
                     .add(FAV_COMMAND)
@@ -251,6 +255,109 @@ public class PlaybackService extends MediaSessionService {
                     .setAvailableSessionCommands(commands)
                     .setCustomLayout(layout)
                     .build();
+        }
+
+        // ---- browsing (Android Auto and other media browsers) ----
+
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(
+                MediaLibraryService.MediaLibrarySession session, MediaSession.ControllerInfo browser,
+                @Nullable MediaLibraryService.LibraryParams params) {
+            return Futures.immediateFuture(LibraryResult.ofItem(AutoBrowser.root(), params));
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> onGetChildren(
+                MediaLibraryService.MediaLibrarySession session, MediaSession.ControllerInfo browser,
+                String parentId, int page, int pageSize, @Nullable MediaLibraryService.LibraryParams params) {
+            return Futures.submit(() -> {
+                final java.util.List<MediaItem> all = AutoBrowser.children(PlaybackService.this, parentId);
+                final int from = Math.min(all.size(), Math.max(0, page) * Math.max(1, pageSize));
+                final int to = Math.min(all.size(), from + Math.max(1, pageSize));
+                return LibraryResult.ofItemList(
+                        com.google.common.collect.ImmutableList.copyOf(all.subList(from, to)), params);
+            }, browseExec);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetItem(
+                MediaLibraryService.MediaLibrarySession session, MediaSession.ControllerInfo browser,
+                String mediaId) {
+            return Futures.submit(() -> {
+                final MediaItem it = AutoBrowser.item(PlaybackService.this, mediaId);
+                return it == null ? LibraryResult.<MediaItem>ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                        : LibraryResult.ofItem(it, null);
+            }, browseExec);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<Void>> onSearch(
+                MediaLibraryService.MediaLibrarySession session, MediaSession.ControllerInfo browser,
+                String query, @Nullable MediaLibraryService.LibraryParams params) {
+            return Futures.submit(() -> {
+                final int n = AutoBrowser.search(PlaybackService.this, query).size();
+                session.notifySearchResultChanged(browser, query, n, params);
+                return LibraryResult.ofVoid();
+            }, browseExec);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> onGetSearchResult(
+                MediaLibraryService.MediaLibrarySession session, MediaSession.ControllerInfo browser,
+                String query, int page, int pageSize, @Nullable MediaLibraryService.LibraryParams params) {
+            return Futures.submit(() -> {
+                final java.util.List<MediaItem> out = new java.util.ArrayList<>();
+                for (com.hamo.styrixplayer.data.Song s : AutoBrowser.search(PlaybackService.this, query)) {
+                    out.add(s.toMediaItem());
+                }
+                final int from = Math.min(out.size(), Math.max(0, page) * Math.max(1, pageSize));
+                final int to = Math.min(out.size(), from + Math.max(1, pageSize));
+                return LibraryResult.ofItemList(
+                        com.google.common.collect.ImmutableList.copyOf(out.subList(from, to)), params);
+            }, browseExec);
+        }
+
+        /** A browser sends bare ids (no file uri): fill in the real songs. Items with a uri pass through. */
+        @Override
+        public ListenableFuture<java.util.List<MediaItem>> onAddMediaItems(
+                MediaSession session, MediaSession.ControllerInfo controller, java.util.List<MediaItem> items) {
+            return Futures.submit(() -> AutoBrowser.resolve(PlaybackService.this, items), browseExec);
+        }
+
+        /**
+         * Tapping one song in a browse list plays the whole list from it; a voice request ("play ...")
+         * plays the matching songs. Anything else (the app's own queues) goes through unchanged.
+         */
+        @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(
+                MediaSession session, MediaSession.ControllerInfo controller,
+                java.util.List<MediaItem> items, int startIndex, long startPositionMs) {
+            if (items.size() == 1 && items.get(0).localConfiguration == null) {
+                final MediaItem tapped = items.get(0);
+                return Futures.submit(() -> {
+                    final java.util.List<MediaItem> q;
+                    int idx = 0;
+                    final CharSequence query = tapped.requestMetadata.searchQuery;
+                    if (query != null && query.length() > 0) {
+                        q = new java.util.ArrayList<>();
+                        for (com.hamo.styrixplayer.data.Song s : AutoBrowser.search(PlaybackService.this,
+                                query.toString())) {
+                            q.add(s.toMediaItem());
+                        }
+                        if (q.isEmpty()) {
+                            for (com.hamo.styrixplayer.data.Song s : AutoBrowser.songsOf(PlaybackService.this, "all")) {
+                                q.add(s.toMediaItem());
+                            }
+                        }
+                    } else {
+                        final AutoBrowser.Queue bq = AutoBrowser.queueFor(PlaybackService.this, tapped);
+                        q = bq.items;
+                        idx = bq.index;
+                    }
+                    return new MediaSession.MediaItemsWithStartPosition(q, idx, C.TIME_UNSET);
+                }, browseExec);
+            }
+            return super.onSetMediaItems(session, controller, items, startIndex, startPositionMs);
         }
 
         @Override
@@ -480,8 +587,7 @@ public class PlaybackService extends MediaSessionService {
                                 || !fade(() -> PlaybackService.this.player.seekTo(index, positionMs))) PlaybackService.this.player.seekTo(index, positionMs);
                     }
                 };
-        mediaSession = new MediaSession.Builder(this, sessionPlayer)
-                .setCallback(callback)
+        mediaSession = new MediaLibraryService.MediaLibrarySession.Builder(this, sessionPlayer, callback)
                 .setSessionActivity(openPlayer)
                 .build();
         com.hamo.styrixplayer.yt.YtDownloads.addListener(layoutRefresh);
@@ -506,7 +612,7 @@ public class PlaybackService extends MediaSessionService {
 
     @Nullable
     @Override
-    public MediaSession onGetSession(MediaSession.ControllerInfo controllerInfo) {
+    public MediaLibraryService.MediaLibrarySession onGetSession(MediaSession.ControllerInfo controllerInfo) {
         return mediaSession;
     }
 
@@ -543,6 +649,7 @@ public class PlaybackService extends MediaSessionService {
         handler.removeCallbacksAndMessages(null);
         if (crossfader != null) { crossfader.release(); crossfader = null; }
         Normalizer.release();
+        browseExec.shutdown();
         if (player != null) {
             if (player.getMediaItemCount() > 0) saveResume();
             player.removeListener(playerListener);

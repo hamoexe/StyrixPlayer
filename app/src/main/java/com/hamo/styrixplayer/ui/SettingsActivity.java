@@ -150,6 +150,16 @@ public class SettingsActivity extends BaseActivity {
         addSwitch("Remember speed per song",
                 "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
         addLocalLyricsSwitch();
+        addSwitch("Lyrics in the car",
+                "While Android Auto is connected, the current lyric line is shown as the song title.",
+                Prefs.CAR_LYRICS, true);
+        final View artLog = inflateRow("Car cover log",
+                "Which covers Android Auto asked for and what happened. Send it if covers are missing in the car.");
+        artLog.setOnClickListener(v -> new ThemedDialogBuilder(this)
+                .setTitle("Car cover log")
+                .setMessage(com.hamo.styrixplayer.playback.ArtProvider.log())
+                .setPositiveButton("OK", null)
+                .show());
         addSwitch("Most played part",
                 "Shows a small graph above the seek bar of the parts of a song you replay most.",
                 Prefs.HEATMAP, true);
