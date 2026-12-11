@@ -71,6 +71,8 @@ public class PlaybackService extends MediaLibraryService {
             new SessionCommand(ACTION_SLEEP_TIMER, Bundle.EMPTY);
 
     private MediaLibraryService.MediaLibrarySession mediaSession;
+    /** The song list a car browser opened last (a tapped song is sent without it). */
+    private volatile String lastBrowseCtx;
     private final java.util.concurrent.ExecutorService browseExec =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private ExoPlayer player;
@@ -127,6 +129,9 @@ public class PlaybackService extends MediaLibraryService {
         @Override
         public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
             ytRetries = 0;
+            carLine = "";
+            carLyricsId = "";
+            loadCarLyrics();
             scheduleLayout();
             applyTrackSpeed(item);
             saveResume();
@@ -145,6 +150,7 @@ public class PlaybackService extends MediaLibraryService {
 
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
+            if (isPlaying && !carControllers.isEmpty()) loadCarLyrics();
             handler.removeCallbacks(saveTicker);
             if (isPlaying) handler.postDelayed(saveTicker, 10_000);
             else saveResume();
@@ -172,6 +178,108 @@ public class PlaybackService extends MediaLibraryService {
         public void onRepeatModeChanged(int repeatMode) {
             saveResume();
             pushWidget();
+        }
+    };
+
+    // ---- lyrics line for Android Auto (shown as the song title while a car is connected) ----
+
+    private final java.util.Set<MediaSession.ControllerInfo> carControllers =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<MediaSession.ControllerInfo>());
+    private final java.util.concurrent.ExecutorService lyricsExec =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.CopyOnWriteArrayList<Player.Listener> sessionListeners =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private androidx.media3.common.ForwardingPlayer sessionPlayerRef;
+    private volatile java.util.List<com.hamo.styrixplayer.lyrics.LrcParser.Line> carLines =
+            new java.util.ArrayList<>();
+    private volatile long carOffset;
+    private volatile String carLine = "";
+    private String carLyricsId = "";
+
+    private static boolean isCarController(MediaSession.ControllerInfo c) {
+        final String pkg = c.getPackageName();
+        return pkg.startsWith("com.google.android.projection") || pkg.contains("gearhead")
+                || pkg.contains("autosimulator") || pkg.startsWith("com.google.android.apps.automotive");
+    }
+
+    private boolean carLyricsOn() {
+        return !carControllers.isEmpty() && Prefs.getBool(this, Prefs.CAR_LYRICS, true);
+    }
+
+    private void setCarLine(String t) {
+        if (t == null) t = "";
+        if (t.equals(carLine)) return;
+        carLine = t;
+        final androidx.media3.common.ForwardingPlayer sp = sessionPlayerRef;
+        if (sp == null) return;
+        for (Player.Listener l : sessionListeners) l.onMediaMetadataChanged(sp.getMediaMetadata());
+    }
+
+    /** Fetches (cache first) the lyrics of the playing song when a car is connected. */
+    private void loadCarLyrics() {
+        if (!carLyricsOn() || player == null) return;
+        final MediaItem it = player.getCurrentMediaItem();
+        if (it == null) return;
+        final String id = it.mediaId;
+        if (id.equals(carLyricsId)) {
+            handler.removeCallbacks(carTick);
+            handler.post(carTick);
+            return;
+        }
+        carLyricsId = id;
+        carLines = new java.util.ArrayList<>();
+        setCarLine("");
+        long parsed;
+        try {
+            parsed = Long.parseLong(id);
+        } catch (NumberFormatException e) {
+            parsed = -2L - Math.abs((long) id.hashCode());
+        }
+        final long songId = parsed;
+        final androidx.media3.common.MediaMetadata md = it.mediaMetadata;
+        final String t = md.title != null ? md.title.toString() : "";
+        final String a = md.artist != null ? md.artist.toString() : "";
+        final String al = md.albumTitle != null ? md.albumTitle.toString() : "";
+        final com.hamo.styrixplayer.data.Song sg = com.hamo.styrixplayer.data.Library.get(songId);
+        long d = sg != null ? sg.durationMs : player.getDuration();
+        final long durMs = d == C.TIME_UNSET || d < 0 ? 0 : d;
+        final android.content.Context app = getApplicationContext();
+        lyricsExec.execute(() -> {
+            com.hamo.styrixplayer.lyrics.Lyrics l;
+            try {
+                l = sg != null
+                        ? com.hamo.styrixplayer.lyrics.LyricsRepo.load(app, songId, sg, durMs, false)
+                        : com.hamo.styrixplayer.lyrics.LyricsRepo.load(app, songId, t, a, al, durMs, false);
+            } catch (Throwable e) {
+                return;
+            }
+            final com.hamo.styrixplayer.lyrics.Lyrics res = l;
+            handler.post(() -> {
+                if (!id.equals(carLyricsId) || res == null
+                        || res.state != com.hamo.styrixplayer.lyrics.Lyrics.State.SYNCED) return;
+                carLines = res.lines;
+                carOffset = res.offsetMs;
+                handler.removeCallbacks(carTick);
+                handler.post(carTick);
+            });
+        });
+    }
+
+    private final Runnable carTick = new Runnable() {
+        @Override public void run() {
+            if (player == null) return;
+            if (!carLyricsOn()) {
+                setCarLine("");
+                return;
+            }
+            final java.util.List<com.hamo.styrixplayer.lyrics.LrcParser.Line> ls = carLines;
+            if (!ls.isEmpty()) {
+                final int i = com.hamo.styrixplayer.lyrics.LrcParser.indexAt(ls,
+                        player.getCurrentPosition() + 200 - carOffset);
+                final String txt = i >= 0 ? ls.get(i).text : "";
+                setCarLine(txt == null ? "" : txt.trim());
+                if (player.isPlaying()) handler.postDelayed(this, 400);
+            }
         }
     };
 
@@ -245,6 +353,10 @@ public class PlaybackService extends MediaLibraryService {
         @Override
         public MediaSession.ConnectionResult onConnect(MediaSession session,
                                                        MediaSession.ControllerInfo controller) {
+            if (isCarController(controller)) {
+                carControllers.add(controller);
+                handler.post(PlaybackService.this::loadCarLyrics);
+            }
             SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                     .buildUpon()
                     .add(SLEEP_COMMAND)
@@ -272,6 +384,10 @@ public class PlaybackService extends MediaLibraryService {
                 String parentId, int page, int pageSize, @Nullable MediaLibraryService.LibraryParams params) {
             return Futures.submit(() -> {
                 final java.util.List<MediaItem> all = AutoBrowser.children(PlaybackService.this, parentId);
+                if (parentId.equals("fav") || parentId.equals("all") || parentId.startsWith("pl:")
+                        || parentId.startsWith("album:") || parentId.startsWith("artist:")) {
+                    lastBrowseCtx = parentId;
+                }
                 final int from = Math.min(all.size(), Math.max(0, page) * Math.max(1, pageSize));
                 final int to = Math.min(all.size(), from + Math.max(1, pageSize));
                 return LibraryResult.ofItemList(
@@ -308,7 +424,7 @@ public class PlaybackService extends MediaLibraryService {
             return Futures.submit(() -> {
                 final java.util.List<MediaItem> out = new java.util.ArrayList<>();
                 for (com.hamo.styrixplayer.data.Song s : AutoBrowser.search(PlaybackService.this, query)) {
-                    out.add(s.toMediaItem());
+                    out.add(AutoBrowser.playable(PlaybackService.this, s));
                 }
                 final int from = Math.min(out.size(), Math.max(0, page) * Math.max(1, pageSize));
                 final int to = Math.min(out.size(), from + Math.max(1, pageSize));
@@ -317,47 +433,45 @@ public class PlaybackService extends MediaLibraryService {
             }, browseExec);
         }
 
-        /** A browser sends bare ids (no file uri): fill in the real songs. Items with a uri pass through. */
+        /**
+         * A browser sends bare ids (no file uri): fill in the real songs. One tapped song from a browse
+         * list becomes the whole list starting at that song (the part before it follows at the end);
+         * a voice request ("play ...") becomes the matching songs. Items with a uri pass through.
+         */
         @Override
         public ListenableFuture<java.util.List<MediaItem>> onAddMediaItems(
                 MediaSession session, MediaSession.ControllerInfo controller, java.util.List<MediaItem> items) {
-            return Futures.submit(() -> AutoBrowser.resolve(PlaybackService.this, items), browseExec);
-        }
-
-        /**
-         * Tapping one song in a browse list plays the whole list from it; a voice request ("play ...")
-         * plays the matching songs. Anything else (the app's own queues) goes through unchanged.
-         */
-        @Override
-        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(
-                MediaSession session, MediaSession.ControllerInfo controller,
-                java.util.List<MediaItem> items, int startIndex, long startPositionMs) {
-            if (items.size() == 1 && items.get(0).localConfiguration == null) {
-                final MediaItem tapped = items.get(0);
-                return Futures.submit(() -> {
-                    final java.util.List<MediaItem> q;
-                    int idx = 0;
+            return Futures.submit(() -> {
+                if (items.size() == 1 && items.get(0).localConfiguration == null) {
+                    final MediaItem tapped = items.get(0);
                     final CharSequence query = tapped.requestMetadata.searchQuery;
+                    final java.util.List<MediaItem> q = new java.util.ArrayList<>();
                     if (query != null && query.length() > 0) {
-                        q = new java.util.ArrayList<>();
                         for (com.hamo.styrixplayer.data.Song s : AutoBrowser.search(PlaybackService.this,
                                 query.toString())) {
-                            q.add(s.toMediaItem());
+                            q.add(AutoBrowser.playable(PlaybackService.this, s));
                         }
                         if (q.isEmpty()) {
                             for (com.hamo.styrixplayer.data.Song s : AutoBrowser.songsOf(PlaybackService.this, "all")) {
-                                q.add(s.toMediaItem());
+                                q.add(AutoBrowser.playable(PlaybackService.this, s));
                             }
                         }
-                    } else {
-                        final AutoBrowser.Queue bq = AutoBrowser.queueFor(PlaybackService.this, tapped);
-                        q = bq.items;
-                        idx = bq.index;
+                        return q;
                     }
-                    return new MediaSession.MediaItemsWithStartPosition(q, idx, C.TIME_UNSET);
-                }, browseExec);
+                    final AutoBrowser.Queue bq = AutoBrowser.queueFor(PlaybackService.this, tapped, lastBrowseCtx);
+                    q.addAll(bq.items.subList(bq.index, bq.items.size()));
+                    q.addAll(bq.items.subList(0, bq.index));
+                    return q;
+                }
+                return AutoBrowser.resolve(PlaybackService.this, items);
+            }, browseExec);
+        }
+
+        @Override
+        public void onDisconnected(MediaSession session, MediaSession.ControllerInfo controller) {
+            if (carControllers.remove(controller) && carControllers.isEmpty()) {
+                handler.post(() -> setCarLine(""));
             }
-            return super.onSetMediaItems(session, controller, items, startIndex, startPositionMs);
         }
 
         @Override
@@ -565,6 +679,36 @@ public class PlaybackService extends MediaLibraryService {
         // the crossfade can keep the old song sounding until it has taken over.
         final androidx.media3.common.ForwardingPlayer sessionPlayer =
                 new androidx.media3.common.ForwardingPlayer(player) {
+                    @Override public androidx.media3.common.MediaMetadata getMediaMetadata() {
+                        final androidx.media3.common.MediaMetadata m = super.getMediaMetadata();
+                        if (carControllers.isEmpty()) return m;
+                        final androidx.media3.common.MediaMetadata.Builder b = m.buildUpon();
+                        final MediaItem cur = super.getCurrentMediaItem();
+                        if (cur != null && !YtTrack.isYtId(cur.mediaId)) {
+                            try {
+                                b.setArtworkUri(ArtProvider.uri(PlaybackService.this, Long.parseLong(cur.mediaId)));
+                            } catch (NumberFormatException ignored) {
+                                // not a phone song
+                            }
+                        }
+                        final String l = carLine;
+                        if (!l.isEmpty()) {
+                            final StringBuilder sub = new StringBuilder();
+                            if (m.title != null) sub.append(m.title);
+                            if (m.artist != null) sub.append(sub.length() > 0 ? " \u00B7 " : "").append(m.artist);
+                            b.setTitle(l).setArtist(sub.toString());
+                        }
+                        return b.build();
+                    }
+                    @Override public void addListener(Player.Listener l) {
+                        sessionListeners.add(l);
+                        super.addListener(l);
+                    }
+                    @Override public void removeListener(Player.Listener l) {
+                        sessionListeners.remove(l);
+                        super.removeListener(l);
+                    }
+
                     private boolean fade(Runnable r) {
                         return crossfader != null && crossfader.beforeSkip(r);
                     }
@@ -587,6 +731,7 @@ public class PlaybackService extends MediaLibraryService {
                                 || !fade(() -> PlaybackService.this.player.seekTo(index, positionMs))) PlaybackService.this.player.seekTo(index, positionMs);
                     }
                 };
+        sessionPlayerRef = sessionPlayer;
         mediaSession = new MediaLibraryService.MediaLibrarySession.Builder(this, sessionPlayer, callback)
                 .setSessionActivity(openPlayer)
                 .build();
@@ -650,6 +795,7 @@ public class PlaybackService extends MediaLibraryService {
         if (crossfader != null) { crossfader.release(); crossfader = null; }
         Normalizer.release();
         browseExec.shutdown();
+        lyricsExec.shutdown();
         if (player != null) {
             if (player.getMediaItemCount() > 0) saveResume();
             player.removeListener(playerListener);

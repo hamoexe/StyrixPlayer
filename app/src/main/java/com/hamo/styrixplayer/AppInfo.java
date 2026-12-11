@@ -6,8 +6,8 @@ package com.hamo.styrixplayer;
  * Keep build.gradle's versionName / versionCode in step if you want the APK to match.
  */
 public final class AppInfo {
-    public static final String VERSION_NAME = "1.44.0";
-public static final int VERSION_CODE = 150;
+    public static final String VERSION_NAME = "1.45.0";
+public static final int VERSION_CODE = 151;
 
     /** Links shown in the About page. Change TELEGRAM_URL to your channel link. */
     public static final String GITHUB_URL = "https://github.com/hamoexe";

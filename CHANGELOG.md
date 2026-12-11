@@ -3,8 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.45.0
+- New: lyrics in Android Auto. While the car is connected, the current lyric line is shown as the song title (the real title and artist move to the line under it) and changes with the song. Songs need synced lyrics (the same ones the player shows; they are looked up the first time). Switch: Settings > Lyrics > Lyrics in the car.
+- Fixed: in Android Auto some songs showed no cover (the ones whose cover is inside the file's tags). Covers now come through the app itself, for the song lists, albums, artists and the playing song.
+
 ## 1.44.0
-- New: Android Auto. The player now shows up in the car's media list with a browse tree: Favorites, Playlists, Albums, Artists and All songs. Tapping a song plays the whole list from it, and voice requests ("play ...") search your library. The heart button and everything else work as on the phone. (On Android Auto, turn on developer mode and "Unknown sources" to see apps that are not from the Play Store.)
+- New: Android Auto. The player now shows up in the car's media list with a browse tree: Favorites, Playlists, Albums, Artists and All songs. Tapping a song plays the list starting at it, and voice requests ("play ...") search your library. The heart button and everything else work as on the phone. (On Android Auto, turn on developer mode and "Unknown sources" to see apps that are not from the Play Store.)
 
 ## 1.43.0
 - Changed: new widget layout. Big cover on the left; title, artist and heart on the right; a wavy progress line that moves while playing, with elapsed and total time; shuffle, previous, a round play/pause in a light shade of the cover, next and repeat (shuffle and repeat light up when on); Lyrics and Queue buttons.
