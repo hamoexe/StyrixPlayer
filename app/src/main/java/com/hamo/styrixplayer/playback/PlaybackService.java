@@ -151,21 +151,69 @@ public class PlaybackService extends MediaSessionService {
         @Override
         public void onTimelineChanged(Timeline timeline, int reason) {
             saveResume();
+            pushWidget();
+        }
+
+        @Override
+        public void onPositionDiscontinuity(Player.PositionInfo o, Player.PositionInfo n, int reason) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) pushWidget();
         }
 
         @Override
         public void onShuffleModeEnabledChanged(boolean enabled) {
             saveResume();
+            pushWidget();
         }
 
         @Override
         public void onRepeatModeChanged(int repeatMode) {
             saveResume();
+            pushWidget();
         }
     };
 
     /** Tells the home-screen widget what is playing (a short delay merges bursts of changes). */
-    private final Runnable widgetPush = () -> PlayerWidget.push(this, player);
+    private final Runnable widgetPush = () -> {
+        PlayerWidget.push(this, player, currentFav());
+        handler.removeCallbacks(this.widgetTick);
+        if (player != null && player.isPlaying()) handler.postDelayed(this.widgetTick, 1000);
+    };
+    private final Runnable widgetTick = new Runnable() {
+        @Override public void run() {
+            PlayerWidget.tick(PlaybackService.this, player);
+            if (player != null && player.isPlaying()) handler.postDelayed(this, 1000);
+        }
+    };
+
+    private boolean currentFav() {
+        final String yt = currentYtId();
+        if (yt != null) return com.hamo.styrixplayer.yt.YtLikes.isLiked(this, yt);
+        final long id = currentLocalId();
+        return id >= 0 && Db.get(this).isFavorite(id);
+    }
+
+    /** A widget button press (main thread). Does nothing when the service is not running. */
+    public static void widgetAction(String what) {
+        final PlaybackService s = instance;
+        if (s == null || s.player == null || what == null) return;
+        final Player p = s.mediaSession != null ? s.mediaSession.getPlayer() : s.player;
+        switch (what) {
+            case "play":
+                if (p.isPlaying() || p.getPlayWhenReady()) p.pause(); else p.play();
+                break;
+            case "next": p.seekToNext(); break;
+            case "prev": p.seekToPrevious(); break;
+            case "shuffle": p.setShuffleModeEnabled(!p.getShuffleModeEnabled()); break;
+            case "repeat":
+                p.setRepeatMode(p.getRepeatMode() == Player.REPEAT_MODE_OFF ? Player.REPEAT_MODE_ALL
+                        : p.getRepeatMode() == Player.REPEAT_MODE_ALL ? Player.REPEAT_MODE_ONE
+                        : Player.REPEAT_MODE_OFF);
+                break;
+            case "fav": s.toggleHeart(); break;
+            default: break;
+        }
+        s.pushWidget();
+    }
 
     private void pushWidget() {
         handler.removeCallbacks(widgetPush);
@@ -311,6 +359,7 @@ public class PlaybackService extends MediaSessionService {
     /** Builds the heart + download buttons for the playing song and hands them to the notification. */
     private void updateLayout() {
         if (mediaSession == null || player == null) return;
+        pushWidget();
         String yt = currentYtId();
         long local = currentLocalId();
         boolean liked = false, canDownload = false, hasHeart = false, downloading = false;
@@ -487,6 +536,7 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         instance = null;
+        handler.removeCallbacks(widgetTick);
         PlayerWidget.serviceStopped(this);
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
