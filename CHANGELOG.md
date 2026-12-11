@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.43.0
+- Changed: new widget layout. Big cover on the left; title, artist and heart on the right; a wavy progress line that moves while playing, with elapsed and total time; shuffle, previous, a round play/pause in a light shade of the cover, next and repeat (shuffle and repeat light up when on); Lyrics and Queue buttons.
+- Changed: the widget background now takes the cover's dominant color instead of a muddy average.
+- Changed: widget buttons now talk straight to the running player, which is more reliable than before. When the app is closed they open it.
+
 ## 1.42.0
 - New: home-screen widget. Cover, title and artist with previous, play/pause and next buttons. The background takes a dark shade of the cover. It also shows the last song when the app is closed; tapping it opens the player. Add it from your launcher's widget list (StyrixPlayer).
 

@@ -71,6 +71,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     public static final String EXTRA_OPEN_PLAYER = "open_player";
+    public static final String EXTRA_OPEN_LYRICS = "open_lyrics";
 
     private View sheet, mainRoot;
     private float collapsedY;
@@ -411,6 +412,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         getOnBackPressedDispatcher().addCallback(this, plBack);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         getOnBackPressedDispatcher().addCallback(this, sheetBack);
+        if (getIntent().getBooleanExtra(EXTRA_OPEN_LYRICS, false)) {
+            getSharedPreferences("player", MODE_PRIVATE).edit().putBoolean("lyrics_open", true).apply();
+        }
         if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
 
         // playlists FAB
@@ -1005,6 +1009,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_OPEN_LYRICS, false)) {
+            getSharedPreferences("player", MODE_PRIVATE).edit().putBoolean("lyrics_open", true).apply();
+        }
         if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
     }
 
