@@ -172,6 +172,11 @@
             android:name=".yt.DownloadCancelReceiver"
             android:exported="false" />
 
+        <provider
+            android:name=".playback.ArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true" />
+
         <receiver
             android:name=".playback.PlayerWidget"
             android:exported="true">

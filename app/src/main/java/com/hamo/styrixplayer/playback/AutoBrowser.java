@@ -58,21 +58,24 @@ final class AutoBrowser {
             case "artists": {
                 final boolean albums = parent.equals("albums");
                 final Map<String, Integer> counts = new LinkedHashMap<>();
+                final Map<String, Long> firstId = new java.util.HashMap<>();
                 final List<Song> all = Library.all();
                 for (Song s : all) {
                     final String k = albums ? s.album : s.artist;
                     if (k == null || k.trim().isEmpty()) continue;
                     counts.merge(k, 1, Integer::sum);
+                    if (!firstId.containsKey(k)) firstId.put(k, s.id);
                 }
                 final List<String> keys = new ArrayList<>(counts.keySet());
                 Collections.sort(keys, String.CASE_INSENSITIVE_ORDER);
                 for (String k : keys) {
-                    out.add(folder((albums ? "album:" : "artist:") + Uri.encode(k), k, counts.get(k) + " songs"));
+                    out.add(folder((albums ? "album:" : "artist:") + Uri.encode(k), k, counts.get(k) + " songs",
+                            ArtProvider.uri(c, firstId.get(k))));
                 }
                 return out;
             }
             default:
-                for (Song s : songsOf(c, parent)) out.add(songItem(s, parent));
+                for (Song s : songsOf(c, parent)) out.add(songItem(c, s, parent));
                 return out;
         }
     }
@@ -122,7 +125,7 @@ final class AutoBrowser {
         Library.ensureLoaded(c);
         try {
             final Song s = Library.get(Long.parseLong(id));
-            return s == null ? null : songItem(s, "all");
+            return s == null ? null : songItem(c, s, "all");
         } catch (NumberFormatException e) {
             return null;
         }
@@ -139,7 +142,7 @@ final class AutoBrowser {
             }
             try {
                 final Song s = Library.get(Long.parseLong(m.mediaId));
-                if (s != null) out.add(s.toMediaItem());
+                if (s != null) out.add(playable(c, s));
             } catch (NumberFormatException ignored) {
                 // not one of ours
             }
@@ -147,20 +150,27 @@ final class AutoBrowser {
         return out;
     }
 
-    /** The list a tapped song came from, as playable items, and the song's place in it. */
-    static Queue queueFor(Context c, MediaItem tapped) {
-        final String ctx = tapped.mediaMetadata.extras == null ? null
+    /**
+     * The list a tapped song came from, as playable items, and the song's place in it. A browser may
+     * send only the id (the item's extras are lost on the way), so the list last browsed is the
+     * fallback, then All songs.
+     */
+    static Queue queueFor(Context c, MediaItem tapped, @Nullable String lastCtx) {
+        String ctx = tapped.mediaMetadata.extras == null ? null
                 : tapped.mediaMetadata.extras.getString(EXTRA_CTX);
-        final List<MediaItem> items = new ArrayList<>();
-        int index = 0;
-        for (Song s : songsOf(c, ctx)) {
-            if (String.valueOf(s.id).equals(tapped.mediaId)) index = items.size();
-            items.add(s.toMediaItem());
+        if (ctx == null) ctx = lastCtx;
+        final String[] tries = {ctx, "all"};
+        for (String t : tries) {
+            if (t == null) continue;
+            final List<MediaItem> items = new ArrayList<>();
+            int index = -1;
+            for (Song s : songsOf(c, t)) {
+                if (String.valueOf(s.id).equals(tapped.mediaId)) index = items.size();
+                items.add(playable(c, s));
+            }
+            if (index >= 0) return new Queue(items, index);
         }
-        if (items.isEmpty()) {
-            items.addAll(resolve(c, Collections.singletonList(tapped)));
-        }
-        return new Queue(items, index);
+        return new Queue(resolve(c, Collections.singletonList(tapped)), 0);
     }
 
     /** Voice search ("play X"): songs whose title, artist or album contains the words. */
@@ -186,24 +196,36 @@ final class AutoBrowser {
         }
     }
 
+    /** A playable song for the car's queue: the usual item, with the cover served by {@link ArtProvider}. */
+    static MediaItem playable(Context c, Song s) {
+        final MediaItem m = s.toMediaItem();
+        return m.buildUpon().setMediaMetadata(
+                m.mediaMetadata.buildUpon().setArtworkUri(ArtProvider.uri(c, s.id)).build()).build();
+    }
+
     private static MediaItem folder(String id, String title, @Nullable String subtitle) {
+        return folder(id, title, subtitle, null);
+    }
+
+    private static MediaItem folder(String id, String title, @Nullable String subtitle, @Nullable Uri art) {
         final MediaMetadata.Builder b = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED);
         if (subtitle != null) b.setSubtitle(subtitle);
+        if (art != null) b.setArtworkUri(art);
         return new MediaItem.Builder().setMediaId(id).setMediaMetadata(b.build()).build();
     }
 
-    private static MediaItem songItem(Song s, String ctx) {
+    private static MediaItem songItem(Context c, Song s, String ctx) {
         final Bundle extras = new Bundle();
         extras.putString(EXTRA_CTX, ctx);
         final MediaMetadata md = new MediaMetadata.Builder()
                 .setTitle(s.cleanTitle)
                 .setArtist(s.artistLine)
                 .setAlbumTitle(s.album)
-                .setArtworkUri(s.artUri)
+                .setArtworkUri(ArtProvider.uri(c, s.id))
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
