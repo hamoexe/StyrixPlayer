@@ -29,6 +29,7 @@ public final class Prefs {
     public static final String SMART_TITLES = "smart_titles";    // clean up messy titles
     public static final String VIDEO_AMBIENT = "video_ambient";    // 0 calm, 1 normal, 2 fast, 3 live
     public static final String BG_MESH = "bg_mesh";              // corner-to-corner color mesh behind the player (off: blurred cover)
+    public static final String CAR_LYRICS = "car_lyrics";        // current lyric line as the title in Android Auto
     public static final String VISUALIZER = "visualizer";        // dancing bars above the seek bar
     public static final String VIZ_STYLE = "viz_style";          // 0 bars, 1 smooth line
     public static final String VIZ_GAIN = "viz_gain";            // 0..100, how strongly it reacts
