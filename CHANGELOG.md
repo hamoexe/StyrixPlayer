@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.46.0
+- New: a much better equalizer. Ten filters with a graph: drag a dot up or down for its gain, or turn on "Move frequency too" to drag sideways. Pick a band to set its gain, frequency and width exactly, and there is a preamp. It runs inside the player's own audio, so it behaves the same on every phone and also works through crossfades.
+- New: save your own profiles ("Save as…") next to the presets (Flat, Bass, Treble, Vocal, Rock, Pop, Electronic, Classical, Loudness).
+- New: profiles per output. Press "Use this profile for this output" while your headphones, the car or the phone speaker are connected, and that profile is picked automatically the next time that output connects (switch: "Switch profile by output").
+- Changed: bass boost and reverb are unchanged. Your old equalizer settings are not carried over.
+
 ## 1.45.0
 - New: lyrics in Android Auto. While the car is connected, the current lyric line is shown as the song title (the real title and artist move to the line under it) and changes with the song. Songs need synced lyrics (the same ones the player shows; they are looked up the first time). Switch: Settings > Lyrics > Lyrics in the car.
 - Fixed: in Android Auto some songs showed no cover (the ones whose cover is inside the file's tags). Covers now come through the app itself, for the song lists, albums, artists and the playing song.

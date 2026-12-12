@@ -45,14 +45,10 @@ public final class EqEngine {
     // ---- attaching (service side) ----
 
     public static synchronized void attach(Context c, int sessionId) {
-        if (sessionId <= 0 || (sessionId == session && eq != null)) return;
+        if (sessionId <= 0 || (sessionId == session && bass != null)) return;
         release();
         session = sessionId;
-        try {
-            eq = new Equalizer(0, sessionId);
-        } catch (Throwable t) {
-            eq = null;
-        }
+        eq = null;   // the equalizer itself is ParamEq / EqProcessor now; only bass boost uses the session
         try {
             bass = new BassBoost(0, sessionId);
         } catch (Throwable t) {
