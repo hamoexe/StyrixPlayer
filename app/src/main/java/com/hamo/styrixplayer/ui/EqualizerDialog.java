@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -17,7 +18,9 @@ import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.LabelFormatter;
 import com.google.android.material.slider.Slider;
+import com.hamo.styrixplayer.I18n;
 import com.hamo.styrixplayer.playback.EqEngine;
+import com.hamo.styrixplayer.playback.ParamEq;
 import com.hamo.styrixplayer.playback.ReverbProcessor;
 
 import java.util.ArrayList;
@@ -28,8 +31,6 @@ import java.util.Locale;
 final class EqualizerDialog {
     private final Context ctx;
     private final float d;
-    private final List<Slider> bands = new ArrayList<>();
-    private final List<TextView> bandValues = new ArrayList<>();
     private Slider bassSlider;
     private TextView bassValue;
     private ChipGroup presets;
@@ -37,6 +38,12 @@ final class EqualizerDialog {
     private final List<Slider> sliders = new ArrayList<>();
     private final List<Chip> chips = new ArrayList<>();
     private MaterialSwitch master;
+    private EqCurveView curve;
+    private Slider gainS, freqS, qS, preS;
+    private TextView bandTitle, gainV, freqV, qV, preV, profileNote, deviceNote;
+    private View deleteBtn;
+    private LinearLayout bandBox, deviceBox;
+    private int sel = 4;
 
     private EqualizerDialog(Context ctx) {
         this.ctx = ctx;
@@ -88,65 +95,144 @@ final class EqualizerDialog {
         TextView note = text("Applies to all your music, local and online.", 13, soft);
         note.setPadding(0, dp(2), 0, dp(8));
         root.addView(note);
-        if (!EqEngine.available()) {
-            TextView n2 = text("Start a song once so the equalizer can attach. Changes are saved either way.", 13, soft);
-            n2.setPadding(0, 0, 0, dp(8));
-            root.addView(n2);
-        }
 
-        // presets
+        // graph
+        curve = new EqCurveView(ctx);
+        curve.setProfile(ParamEq.work(ctx));
+        curve.setSelected(sel);
+        curve.setListener(new EqCurveView.Listener() {
+            @Override public void onSelected(int band) {
+                sel = band;
+                syncBand();
+            }
+
+            @Override public void onChanged(int band) {
+                ParamEq.edited(ctx);
+                syncBand();
+                profileLabel();
+            }
+        });
+        root.addView(curve, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        com.google.android.material.checkbox.MaterialCheckBox free =
+                new com.google.android.material.checkbox.MaterialCheckBox(ctx);
+        free.setText(I18n.t("Move frequency too (drag sideways)"));
+        free.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        free.setTextColor(soft);
+        free.setOnCheckedChangeListener((v, c) -> curve.setFreeFreq(c));
+        root.addView(free);
+
+        // the band you picked
+        bandBox = new LinearLayout(ctx);
+        bandBox.setOrientation(LinearLayout.VERTICAL);
+        bandTitle = text("", 15, ink);
+        bandBox.addView(bandTitle);
+        gainV = text("", 13, ink);
+        freqV = text("", 13, ink);
+        qV = text("", 13, ink);
+        gainS = bandSlider(bandBox, "Gain", -ParamEq.MAX_DB, ParamEq.MAX_DB, gainV, soft);
+        freqS = bandSlider(bandBox, "Frequency", 0f, 1000f, freqV, soft);
+        qS = bandSlider(bandBox, "Width (Q)", 0f, 1000f, qV, soft);
+        gainS.setStepSize(0.5f);
+        gainS.addOnChangeListener((sl, v, user) -> {
+            if (!user || updating) return;
+            ParamEq.work(ctx).db[sel] = v;
+            bandEdited();
+        });
+        freqS.addOnChangeListener((sl, v, user) -> {
+            if (!user || updating) return;
+            ParamEq.work(ctx).hz[sel] = sliderToHz(v);
+            bandEdited();
+        });
+        qS.addOnChangeListener((sl, v, user) -> {
+            if (!user || updating) return;
+            ParamEq.work(ctx).q[sel] = sliderToQ(v);
+            bandEdited();
+        });
+        root.addView(bandBox);
+
+        // preamp
+        LinearLayout preRow = new LinearLayout(ctx);
+        preRow.setGravity(Gravity.CENTER_VERTICAL);
+        preRow.addView(text(I18n.t("Preamp"), 13, soft), new LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.WRAP_CONTENT));
+        preS = new Slider(ctx);
+        sliders.add(preS);
+        preS.setValueFrom(-12f);
+        preS.setValueTo(6f);
+        preS.setStepSize(0.5f);
+        preS.setValue(clamp(ParamEq.work(ctx).pre, -12f, 6f));
+        preS.setLabelBehavior(LabelFormatter.LABEL_GONE);
+        preV = text(dbLabel(preS.getValue()), 13, ink);
+        preV.setGravity(Gravity.END);
+        preS.addOnChangeListener((sl, v, user) -> {
+            preV.setText(dbLabel(v));
+            if (!user || updating) return;
+            ParamEq.work(ctx).pre = v;
+            ParamEq.edited(ctx);
+            profileLabel();
+        });
+        preRow.addView(preS, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        preRow.addView(preV, new LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(preRow);
+
+        // profiles
+        profileNote = text("", 13, soft);
+        profileNote.setPadding(0, dp(10), 0, dp(2));
+        root.addView(profileNote);
         HorizontalScrollView hs = new HorizontalScrollView(ctx);
         hs.setHorizontalScrollBarEnabled(false);
         presets = new ChipGroup(ctx);
         presets.setSingleSelection(true);
         presets.setSelectionRequired(false);
-        String current = EqEngine.preset(ctx);
-        for (int i = 0; i < EqEngine.PRESET_NAMES.length; i++) {
-            Chip c = new Chip(ctx);
-            c.setText(EqEngine.PRESET_NAMES[i]);
-            c.setCheckable(true);
-            c.setId(View.generateViewId());
-            c.setChecked(EqEngine.PRESET_NAMES[i].equals(current));
-            chips.add(c);
-            final int idx = i;
-            c.setOnClickListener(v -> {
-                EqEngine.usePreset(ctx, idx);
-                refresh();
-            });
-            presets.addView(c);
-        }
         presets.setSingleLine(true);
         hs.addView(presets);
         root.addView(hs);
+        LinearLayout acts = new LinearLayout(ctx);
+        acts.addView(textButton("Save as…", v -> askName()));
+        deleteBtn = textButton("Delete", v -> {
+            ParamEq.delete(ctx, ParamEq.curName(ctx));
+            refresh();
+        });
+        acts.addView(deleteBtn);
+        acts.addView(textButton("Reset", v -> {
+            ParamEq.use(ctx, "Flat");
+            refresh();
+        }));
+        root.addView(acts);
 
-        // bands
-        final int min = EqEngine.minLevel(), max = EqEngine.maxLevel();
-        for (int b = 0; b < EqEngine.bandCount(); b++) {
-            final int band = b;
-            LinearLayout row = new LinearLayout(ctx);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView hz = text(hzLabel(EqEngine.bandHz(b)), 13, soft);
-            row.addView(hz, new LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
-            Slider s = new Slider(ctx);
-            s.setValueFrom(min / 100f);
-            s.setValueTo(max / 100f);
-            s.setValue(clamp(EqEngine.level(ctx, b) / 100f, min / 100f, max / 100f));
-            s.setLabelBehavior(LabelFormatter.LABEL_GONE);
-            TextView val = text(dbLabel(s.getValue()), 13, ink);
-            val.setGravity(Gravity.END);
-            s.addOnChangeListener((sl, v, fromUser) -> {
-                val.setText(dbLabel(v));
-                if (!fromUser || updating) return;
-                EqEngine.setLevel(ctx, band, Math.round(v * 100f));
-                presets.clearCheck();
-            });
-            row.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(val, new LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT));
-            root.addView(row);
-            bands.add(s);
-            sliders.add(s);
-            bandValues.add(val);
-        }
+        // per output device
+        deviceBox = new LinearLayout(ctx);
+        deviceBox.setOrientation(LinearLayout.VERTICAL);
+        deviceBox.setPadding(0, dp(6), 0, 0);
+        deviceNote = text("", 13, soft);
+        deviceBox.addView(deviceNote);
+        MaterialSwitch auto = new MaterialSwitch(ctx);
+        auto.setText(I18n.t("Switch profile by output"));
+        auto.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        auto.setTextColor(ink);
+        auto.setChecked(ParamEq.autoSwitch(ctx));
+        auto.setOnCheckedChangeListener((v, c) -> {
+            ParamEq.setAutoSwitch(ctx, c);
+            refresh();
+        });
+        deviceBox.addView(auto);
+        LinearLayout devActs = new LinearLayout(ctx);
+        devActs.addView(textButton("Use this profile for this output", v -> {
+            ParamEq.remember(ctx, ParamEq.deviceKey(ctx), ParamEq.curName(ctx));
+            refresh();
+        }));
+        devActs.addView(textButton("Forget", v -> {
+            ParamEq.forget(ctx, ParamEq.deviceKey(ctx));
+            refresh();
+        }));
+        deviceBox.addView(devActs);
+        root.addView(deviceBox);
+
+        rebuildChips();
+        syncBand();
+        profileLabel();
+        refreshDevice();
 
         // bass boost
         if (EqEngine.bassSupported()) {
@@ -183,7 +269,7 @@ final class EqualizerDialog {
         root.addView(reverbRow("Low freq cut", 20, 1000, ReverbProcessor.Settings.lowCutHz, " Hz", ink, soft, v -> ReverbProcessor.Settings.lowCutHz = v));
 
         on.setOnCheckedChangeListener((b, checked) -> {
-            EqEngine.setOn(ctx, checked);
+            ParamEq.setOn(ctx, checked);
             setEnabledAll(checked);
         });
         setEnabledAll(on.isChecked());
@@ -251,6 +337,7 @@ final class EqualizerDialog {
             onContainer = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFFFFFFFF);
             text = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurface, 0xFFFFFFFF);
         }
+        if (curve != null) curve.setColors(accent, withAlpha(text, 0x30), text);
         final int[][] states = {{android.R.attr.state_enabled}, {}};
         for (Slider s : sliders) {
             s.setThumbTintList(new ColorStateList(states, new int[]{accent, withAlpha(text, 0x55)}));
@@ -275,20 +362,150 @@ final class EqualizerDialog {
     }
 
     private void setEnabledAll(boolean on) {
-        for (Slider s : bands) s.setEnabled(on);
-        if (bassSlider != null) bassSlider.setEnabled(on);
+        curve.setEnabled(on);
+        curve.setAlpha(on ? 1f : 0.4f);
+        // the reverb sliders are separate from the switch and stay usable
+        for (Slider s : new Slider[]{gainS, freqS, qS, preS, bassSlider}) if (s != null) s.setEnabled(on);
         for (int i = 0; i < presets.getChildCount(); i++) presets.getChildAt(i).setEnabled(on);
     }
 
-    /** After a preset: move every slider to the saved values. */
+    private TextView textButton(String label, View.OnClickListener l) {
+        TextView t = text(I18n.t(label), 14, MaterialColors.getColor(ctx,
+                com.google.android.material.R.attr.colorPrimary, 0xFF80CBC4));
+        t.setPadding(0, dp(10), dp(18), dp(10));
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    /** A labelled slider on its own line inside the selected-band box. */
+    private Slider bandSlider(LinearLayout box, String label, float from, float to, TextView val, int soft) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text(I18n.t(label), 13, soft), new LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.WRAP_CONTENT));
+        Slider s = new Slider(ctx);
+        sliders.add(s);
+        s.setValueFrom(from);
+        s.setValueTo(to);
+        s.setValue(from);
+        s.setLabelBehavior(LabelFormatter.LABEL_GONE);
+        val.setGravity(Gravity.END);
+        row.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(val, new LinearLayout.LayoutParams(dp(70), ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(row);
+        return s;
+    }
+
+    // frequency and width sliders are logarithmic: 0..1000 maps onto 20 Hz..20 kHz and Q 0.3..8
+    private static float sliderToHz(float v) {
+        return (float) Math.exp(Math.log(20.0) + v / 1000.0 * (Math.log(20000.0) - Math.log(20.0)));
+    }
+
+    private static float hzToSlider(float hz) {
+        return (float) ((Math.log(hz) - Math.log(20.0)) / (Math.log(20000.0) - Math.log(20.0)) * 1000.0);
+    }
+
+    private static float sliderToQ(float v) {
+        return (float) Math.exp(Math.log(0.3) + v / 1000.0 * (Math.log(8.0) - Math.log(0.3)));
+    }
+
+    private static float qToSlider(float q) {
+        return (float) ((Math.log(q) - Math.log(0.3)) / (Math.log(8.0) - Math.log(0.3)) * 1000.0);
+    }
+
+    private void bandEdited() {
+        ParamEq.edited(ctx);
+        curve.invalidate();
+        syncBand();
+        profileLabel();
+    }
+
+    /** Shows the selected band's numbers. */
+    private void syncBand() {
+        final ParamEq.Profile pr = ParamEq.work(ctx);
+        updating = true;
+        bandTitle.setText(I18n.t("Band") + " " + (sel + 1) + " · " + hzLabel(Math.round(pr.hz[sel])));
+        gainS.setValue(clamp(pr.db[sel], -ParamEq.MAX_DB, ParamEq.MAX_DB));
+        freqS.setValue(clamp(hzToSlider(pr.hz[sel]), 0f, 1000f));
+        qS.setValue(clamp(qToSlider(pr.q[sel]), 0f, 1000f));
+        gainV.setText(dbLabel(pr.db[sel]));
+        freqV.setText(hzLabel(Math.round(pr.hz[sel])));
+        qV.setText(String.format(Locale.US, "%.2f", pr.q[sel]));
+        updating = false;
+    }
+
+    private void profileLabel() {
+        final String n = ParamEq.curName(ctx);
+        profileNote.setText(I18n.t("Profile") + ": " + n + (ParamEq.isDirty(ctx) ? " *" : ""));
+        deleteBtn.setVisibility(ParamEq.isBuiltin(n) ? View.GONE : View.VISIBLE);
+        for (Chip c : chips) c.setChecked(c.getText().toString().equals(n) && !ParamEq.isDirty(ctx));
+    }
+
+    private void rebuildChips() {
+        presets.removeAllViews();
+        chips.clear();
+        for (final String name : ParamEq.names(ctx)) {
+            Chip c = new Chip(ctx);
+            c.setText(name);
+            c.setCheckable(true);
+            c.setId(View.generateViewId());
+            c.setOnClickListener(v -> {
+                ParamEq.use(ctx, name);
+                refresh();
+            });
+            chips.add(c);
+            presets.addView(c);
+        }
+        paint();
+        setEnabledAll(master == null || master.isChecked());
+    }
+
+    private void refreshDevice() {
+        final String key = ParamEq.deviceKey(ctx);
+        final String mem = ParamEq.rememberedFor(ctx, key);
+        deviceNote.setText(I18n.t("Output") + ": " + ParamEq.deviceLabel(key)
+                + (mem != null ? "\n" + I18n.t("Remembered profile") + ": " + mem : ""));
+    }
+
+    private void askName() {
+        final EditText in = new EditText(ctx);
+        in.setSingleLine(true);
+        in.setHint(I18n.t("Name"));
+        final String cur = ParamEq.curName(ctx);
+        if (!ParamEq.isBuiltin(cur)) in.setText(cur);
+        LinearLayout box = new LinearLayout(ctx);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(in, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new ThemedDialogBuilder(ctx)
+                .setTitle(I18n.t("Save profile"))
+                .setView(box)
+                .setPositiveButton(I18n.t("Save"), (dlg, w) -> {
+                    if (ParamEq.saveAs(ctx, in.getText().toString())) {
+                        rebuildChips();
+                        profileLabel();
+                    } else {
+                        android.widget.Toast.makeText(ctx, I18n.t("Pick another name"), android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(I18n.t("Cancel"), null)
+                .show();
+    }
+
+    /** After a profile was loaded: everything on screen follows the live profile. */
     private void refresh() {
         updating = true;
-        final int min = EqEngine.minLevel(), max = EqEngine.maxLevel();
-        for (int b = 0; b < bands.size(); b++) {
-            bands.get(b).setValue(clamp(EqEngine.level(ctx, b) / 100f, min / 100f, max / 100f));
-        }
-        if (bassSlider != null) bassSlider.setValue(clamp(EqEngine.bassStrength(ctx) / 10f, 0, 100));
+        curve.setProfile(ParamEq.work(ctx));
+        preS.setValue(clamp(ParamEq.work(ctx).pre, -12f, 6f));
+        preV.setText(dbLabel(preS.getValue()));
         updating = false;
+        rebuildChips();
+        syncBand();
+        profileLabel();
+        refreshDevice();
+        if (bassSlider != null) {
+            updating = true;
+            bassSlider.setValue(clamp(EqEngine.bassStrength(ctx) / 10f, 0, 100));
+            updating = false;
+        }
     }
 
     private static float clamp(float v, float lo, float hi) {

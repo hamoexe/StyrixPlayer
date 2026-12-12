@@ -665,6 +665,8 @@ public class PlaybackService extends MediaLibraryService {
                 .build();
         player.addListener(playerListener);
         EqEngine.attach(this, player.getAudioSessionId());
+        ParamEq.load(this);
+        ParamEq.watchOutputs(this);
         Normalizer.bindMain(this, player, renderers.lastGain);
         crossfader = new Crossfader(this, player, upstream, attrs, makeRenderers(false));
 
@@ -789,6 +791,7 @@ public class PlaybackService extends MediaLibraryService {
         instance = null;
         handler.removeCallbacks(widgetTick);
         PlayerWidget.serviceStopped(this);
+        ParamEq.unwatchOutputs(this);
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);

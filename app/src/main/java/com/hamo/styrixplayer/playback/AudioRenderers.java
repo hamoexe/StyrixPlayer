@@ -11,7 +11,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.audio.TeeAudioProcessor;
 
 /**
- * The app's audio output: volume gain (normalization), reverb, and (main player only) the feed for
+ * The app's audio output: volume gain (normalization), the equalizer, reverb, and (main player only) the feed for
  * the visualizer. {@link #lastGain} is the gain step of the player that was built last.
  */
 @androidx.annotation.OptIn(markerClass = UnstableApi.class)
@@ -31,8 +31,9 @@ public final class AudioRenderers extends DefaultRenderersFactory {
         final GainProcessor gain = new GainProcessor();
         lastGain = gain;
         final AudioProcessor[] chain = viz
-                ? new AudioProcessor[]{gain, new ReverbProcessor(), new TeeAudioProcessor(SpectrumTap.get())}
-                : new AudioProcessor[]{gain, new ReverbProcessor()};
+                ? new AudioProcessor[]{gain, new EqProcessor(), new ReverbProcessor(),
+                        new TeeAudioProcessor(SpectrumTap.get())}
+                : new AudioProcessor[]{gain, new EqProcessor(), new ReverbProcessor()};
         return new DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
