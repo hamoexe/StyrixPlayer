@@ -462,7 +462,7 @@ public class PlaybackService extends MediaLibraryService {
     }
 
     // ----- Smooth speed -----
-    private static final long RAMP_MS = 550;
+    private static final long RAMP_MS = 1100;
     private float rampFrom, rampTo;
     private boolean rampPitchFollows;
     private long rampStart, lastSpeedCall;
@@ -470,11 +470,22 @@ public class PlaybackService extends MediaLibraryService {
         @Override
         public void run() {
             if (player == null) return;
-            final float t = Math.min(1f, (android.os.SystemClock.uptimeMillis() - rampStart) / (float) RAMP_MS);
-            final float e = t < 0.5f ? 2f * t * t : 1f - (float) Math.pow(-2f * t + 2f, 2) / 2f;
-            final float sp = rampFrom + (rampTo - rampFrom) * e;
+            final float sec = (android.os.SystemClock.uptimeMillis() - rampStart) / 1000f;
+            final boolean done = sec * 1000f >= RAMP_MS;
+            float sp = rampTo;
+            if (!done) {
+                // An under-damped spring: it leaves quickly, slightly passes the target and settles,
+                // like a turntable or tape machine changing speed. The mix is done on the ratio, since
+                // that is what the ear follows (a linear mix sounds uneven).
+                final double zeta = 0.62, w0 = 9.0;
+                final double wd = w0 * Math.sqrt(1 - zeta * zeta);
+                final double e = 1 - Math.exp(-zeta * w0 * sec)
+                        * (Math.cos(wd * sec) + zeta * w0 / wd * Math.sin(wd * sec));
+                sp = (float) (rampFrom * Math.pow(rampTo / rampFrom, e));
+                sp = Math.max(0.1f, sp);
+            }
             player.setPlaybackParameters(new PlaybackParameters(sp, rampPitchFollows ? sp : 1f));
-            if (t < 1f) handler.postDelayed(this, 40);
+            if (!done) handler.postDelayed(this, 30);
         }
     };
 

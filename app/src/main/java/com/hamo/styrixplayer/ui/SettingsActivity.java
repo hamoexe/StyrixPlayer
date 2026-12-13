@@ -162,7 +162,7 @@ public class SettingsActivity extends BaseActivity {
                         + "connect again, and pauses while the phone rings or is in a call, continuing when the call ends.",
                 Prefs.NO_INTERRUPT, false);
         addSwitch("Smooth speed changes",
-                "Speed glides to the new value instead of jumping.", Prefs.SMOOTH_SPEED, true);
+                "Speed eases to the new value like a turntable, with a small swing past it, instead of jumping.", Prefs.SMOOTH_SPEED, true);
         addSwitch("Skip silence",
                 "Cuts long quiet stretches inside songs, like silent gaps and pauses. Crossfade timing can be a little less exact.",
                 Prefs.SKIP_SILENCE, false);
