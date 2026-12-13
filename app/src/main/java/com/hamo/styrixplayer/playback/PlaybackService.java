@@ -320,6 +320,188 @@ public class PlaybackService extends MediaLibraryService {
         });
     }
 
+    // ----- No interruptions mode -----
+    // Audio focus is not requested, so other apps and notifications can't pause or duck the music.
+    // It still pauses when the headphones it was playing on are taken out (and continues when the same
+    // ones come back) and while the phone is ringing or in a call (continues when that ends).
+    private static final long REJOIN_MS = 15L * 60 * 1000;
+    private androidx.media3.common.AudioAttributes mediaAttrs;
+    private boolean noInt, noIntInit;
+    private boolean pausedByCall, inCall, callOverride;
+    private String pausedForDevice;
+    private long pausedForDeviceAt;
+    private android.media.AudioDeviceCallback noIntDevices;
+
+    private final Player.Listener noIntListener = new Player.Listener() {
+        @Override
+        public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            if (!playWhenReady) return;
+            pausedByCall = false;
+            pausedForDevice = null;
+            if (inCall) callOverride = true; // you pressed play during a call: leave it alone
+        }
+    };
+
+    private final Runnable callPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!noInt || player == null) return;
+            try {
+                final int m = ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).getMode();
+                final boolean call = m == android.media.AudioManager.MODE_RINGTONE
+                        || m == android.media.AudioManager.MODE_IN_CALL
+                        || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+                inCall = call;
+                if (call) {
+                    if (!callOverride && player.getPlayWhenReady() && !pausedByCall) {
+                        player.pause();
+                        pausedByCall = true;
+                    }
+                } else {
+                    callOverride = false;
+                    if (pausedByCall) {
+                        pausedByCall = false;
+                        if (pausedForDevice == null) player.play();
+                    }
+                }
+            } catch (Throwable ignored) {
+                // keep polling
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** A key for headphones that belong to a person ("bt:Name", "wired", "usb:Name"), else null. */
+    @Nullable
+    private static String headKey(android.media.AudioDeviceInfo d) {
+        if (d == null || !d.isSink()) return null;
+        switch (d.getType()) {
+            case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+            case android.media.AudioDeviceInfo.TYPE_BLE_HEADSET:
+                return "bt:" + d.getProductName();
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                return "wired";
+            case android.media.AudioDeviceInfo.TYPE_USB_HEADSET:
+                return "usb:" + d.getProductName();
+            default:
+                return null;
+        }
+    }
+
+    private void applyInterruptions() {
+        if (player == null || mediaAttrs == null) return;
+        final boolean on = Prefs.getBool(this, Prefs.NO_INTERRUPT, false);
+        if (noIntInit && on == noInt) return;
+        noIntInit = true;
+        noInt = on;
+        player.setAudioAttributes(mediaAttrs, !on);
+        player.setHandleAudioBecomingNoisy(!on);
+        handler.removeCallbacks(callPoll);
+        final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (noIntDevices != null) {
+            try { am.unregisterAudioDeviceCallback(noIntDevices); } catch (Throwable ignored) { }
+            noIntDevices = null;
+        }
+        pausedByCall = false;
+        inCall = false;
+        callOverride = false;
+        pausedForDevice = null;
+        if (!on) return;
+        noIntDevices = new android.media.AudioDeviceCallback() {
+            @Override
+            public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] removed) {
+                if (player == null || removed == null) return;
+                for (android.media.AudioDeviceInfo d : removed) {
+                    final String k = headKey(d);
+                    if (k == null) continue;
+                    if (player.getPlayWhenReady()) {
+                        player.pause();
+                        pausedForDevice = k;
+                        pausedForDeviceAt = android.os.SystemClock.elapsedRealtime();
+                    }
+                    break;
+                }
+            }
+
+            @Override
+            public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] added) {
+                if (player == null || added == null || pausedForDevice == null) return;
+                if (android.os.SystemClock.elapsedRealtime() - pausedForDeviceAt > REJOIN_MS) {
+                    pausedForDevice = null;
+                    return;
+                }
+                for (android.media.AudioDeviceInfo d : added) {
+                    final String k = headKey(d);
+                    if (k == null || !k.equals(pausedForDevice)) continue;
+                    // give the route a moment to settle before the sound starts
+                    handler.postDelayed(() -> {
+                        if (player != null && k.equals(pausedForDevice) && !pausedByCall
+                                && !player.getPlayWhenReady()) {
+                            pausedForDevice = null;
+                            player.play();
+                        }
+                    }, 700);
+                    break;
+                }
+            }
+        };
+        try {
+            am.registerAudioDeviceCallback(noIntDevices, handler);
+        } catch (Throwable t) {
+            noIntDevices = null;
+        }
+        handler.post(callPoll);
+    }
+
+    /** Applies the "no interruptions" setting to the running player (Settings calls this). */
+    public static void refreshInterruptions() {
+        final PlaybackService s = instance;
+        if (s == null || s.player == null) return;
+        s.handler.post(s::applyInterruptions);
+    }
+
+    // ----- Smooth speed -----
+    private static final long RAMP_MS = 550;
+    private float rampFrom, rampTo;
+    private boolean rampPitchFollows;
+    private long rampStart, lastSpeedCall;
+    private final Runnable rampStep = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            final float t = Math.min(1f, (android.os.SystemClock.uptimeMillis() - rampStart) / (float) RAMP_MS);
+            final float e = t < 0.5f ? 2f * t * t : 1f - (float) Math.pow(-2f * t + 2f, 2) / 2f;
+            final float sp = rampFrom + (rampTo - rampFrom) * e;
+            player.setPlaybackParameters(new PlaybackParameters(sp, rampPitchFollows ? sp : 1f));
+            if (t < 1f) handler.postDelayed(this, 40);
+        }
+    };
+
+    /**
+     * Speed changes glide to the new value instead of jumping. Quick repeated calls (dragging the
+     * slider) and a paused player apply at once.
+     */
+    private void setParamsSmooth(PlaybackParameters target) {
+        if (player == null) return;
+        handler.removeCallbacks(rampStep);
+        final long now = android.os.SystemClock.uptimeMillis();
+        final boolean dragging = now - lastSpeedCall < 250;
+        lastSpeedCall = now;
+        final PlaybackParameters cur = player.getPlaybackParameters();
+        if (dragging || !player.isPlaying() || !Prefs.getBool(this, Prefs.SMOOTH_SPEED, true)
+                || Math.abs(cur.speed - target.speed) < 0.03f) {
+            player.setPlaybackParameters(target);
+            return;
+        }
+        rampFrom = cur.speed;
+        rampTo = target.speed;
+        rampPitchFollows = Math.abs(target.pitch - target.speed) < 0.001f && Math.abs(target.pitch - 1f) > 0.001f
+                || !Prefs.getBool(this, Prefs.KEEP_PITCH, true);
+        rampStart = now;
+        handler.post(rampStep);
+    }
+
     /** One of: play, next, prev, fav, shuffle, repeat, fwd, back (anything else does nothing). */
     private void runAction(String what) {
         final PlaybackService s = this;
@@ -724,6 +906,9 @@ public class PlaybackService extends MediaLibraryService {
         player.addListener(playerListener);
         EqEngine.attach(this, player.getAudioSessionId());
         player.setSkipSilenceEnabled(Prefs.getBool(this, Prefs.SKIP_SILENCE, false));
+        mediaAttrs = attrs;
+        player.addListener(noIntListener);
+        applyInterruptions();
         statsTracker = new StatsTracker(this, player);
         player.addListener(statsTracker);
         ParamEq.load(this);
@@ -762,6 +947,13 @@ public class PlaybackService extends MediaLibraryService {
                             b.setTitle(l).setArtist(sub.toString());
                         }
                         return b.build();
+                    }
+                    @Override public void setPlaybackParameters(PlaybackParameters p) {
+                        setParamsSmooth(p);
+                    }
+                    @Override public void setPlaybackSpeed(float speed) {
+                        final boolean keep = Prefs.getBool(PlaybackService.this, Prefs.KEEP_PITCH, true);
+                        setParamsSmooth(new PlaybackParameters(speed, keep ? 1f : speed));
                     }
                     @Override public void addListener(Player.Listener l) {
                         sessionListeners.add(l);
@@ -844,7 +1036,7 @@ public class PlaybackService extends MediaLibraryService {
         boolean keepPitch = Prefs.getBool(this, Prefs.KEEP_PITCH, true);
         float pitch = keepPitch ? 1f : speed;
         if (speed == now.speed && pitch == now.pitch) return;
-        player.setPlaybackParameters(new PlaybackParameters(speed, pitch));
+        setParamsSmooth(new PlaybackParameters(speed, pitch));
     }
 
     @Override
@@ -854,6 +1046,14 @@ public class PlaybackService extends MediaLibraryService {
         PlayerWidget.serviceStopped(this);
         if (statsTracker != null) statsTracker.release();
         ParamEq.unwatchOutputs(this);
+        if (noIntDevices != null) {
+            try {
+                ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback(noIntDevices);
+            } catch (Throwable ignored) {
+                // already gone
+            }
+            noIntDevices = null;
+        }
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);
         handler.removeCallbacksAndMessages(null);

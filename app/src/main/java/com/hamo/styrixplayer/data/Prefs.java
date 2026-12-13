@@ -32,6 +32,8 @@ public final class Prefs {
     public static final String SCAN_EXCLUDED = "scan_excluded";  // hidden folders, one per line ("Music/Calls/")
     public static final String SCAN_ALL_AUDIO = "scan_all_audio"; // also voice notes and other audio that is not music
     public static final String STATS = "stats_on";               // keep a history of what you listen to
+    public static final String NO_INTERRUPT = "no_interrupt";    // other apps never pause the music
+    public static final String SMOOTH_SPEED = "smooth_speed";    // speed changes glide instead of jumping
     public static final String SKIP_SILENCE = "skip_silence";    // cut long quiet stretches inside songs
     public static final String HS_DOUBLE = "hs_double";          // headset button: two presses (action code)
     public static final String HS_TRIPLE = "hs_triple";          // three presses

@@ -10,8 +10,8 @@ android {
         applicationId "hamo.styrix.player"
         minSdk 26
         targetSdk 34
-        versionCode 160
-        versionName "1.50.3"
+        versionCode 161
+        versionName "1.51.0"
     }
 
     buildTypes {

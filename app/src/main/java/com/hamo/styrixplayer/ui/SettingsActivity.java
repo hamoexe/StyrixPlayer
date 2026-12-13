@@ -156,6 +156,13 @@ public class SettingsActivity extends BaseActivity {
 
         // ----- Playback -----
         addSection("Playback");
+        addSwitch("No interruptions",
+                "Other apps and notifications never pause the music, and it plays over anything. "
+                        + "It still pauses when the headphones it plays on are taken out and continues when the same ones "
+                        + "connect again, and pauses while the phone rings or is in a call, continuing when the call ends.",
+                Prefs.NO_INTERRUPT, false);
+        addSwitch("Smooth speed changes",
+                "Speed glides to the new value instead of jumping.", Prefs.SMOOTH_SPEED, true);
         addSwitch("Skip silence",
                 "Cuts long quiet stretches inside songs, like silent gaps and pauses. Crossfade timing can be a little less exact.",
                 Prefs.SKIP_SILENCE, false);
@@ -719,6 +726,7 @@ public class SettingsActivity extends BaseActivity {
     protected void onPause() {
         com.hamo.styrixplayer.playback.Normalizer.refresh();
         com.hamo.styrixplayer.playback.PlaybackService.refreshSkipSilence();
+        com.hamo.styrixplayer.playback.PlaybackService.refreshInterruptions();
         if (normSummary != null) normSummary.removeCallbacks(normPoll);
         super.onPause();
     }

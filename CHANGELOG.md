@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.51.0
+- New: Settings > Playback > No interruptions. Other apps and notifications can no longer pause or lower the music, and it plays over everything. It still pauses when the headphones it was playing on are taken out, and continues when the same headphones connect again within 15 minutes. It also pauses while the phone rings or is in a call (including WhatsApp and Telegram calls) and continues when the call ends. If you press play during a call, it stays on.
+- New: Settings > Playback > Smooth speed changes (on by default). Changing the speed now glides to the new value over half a second instead of jumping. Dragging the slider still follows your finger at once.
+
 ## 1.50.3
 - Fixed: the update dialog showed the same version heading twice and listed some versions twice when several updates were combined.
 
