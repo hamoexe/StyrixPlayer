@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.49.1
+- Improved: the update dialog now shows the notes of every version you skipped, newest first, not only the latest one.
+- Improved: the GitHub release notes now combine every changelog entry since the last published release, so versions that were never released are not lost.
+
 ## 1.49.0
 - New: Settings > Playback > Skip silence. Cuts silent gaps inside tracks (live albums, podcasts, long intros). With crossfade on, fade timing can be slightly less exact.
 - New: headset button actions. Settings > Playback lets you choose what double press, triple press and hold do on a wired or Bluetooth headset: next, previous, favorite, shuffle, repeat, forward 15 s, back 15 s or nothing. A single press still plays and pauses, with a short wait of 0.3 s so double presses can be told apart. Many headsets send hold to the voice assistant, so hold may not work on them.
