@@ -3,6 +3,13 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.50.2
+- Changed: About page redesigned. A smaller badge, the version in a pill, a Check for updates button, and the links in one rounded card with an icon on each row.
+
+## 1.50.1
+- Fixed: the About page and other full-screen pages no longer slide under the status bar.
+- Changed: the About text now mentions the parametric equalizer and Android Auto.
+
 ## 1.50.0
 - Changed: Settings is much shorter. Every section is closed at first; tap a heading to open it and the others close.
 - Changed: listening stats page redesigned. Cards for total time, plays and songs, a 14-day chart with weekday letters where you can tap a bar to see its time, and a Most played list you can switch between songs, artists and albums, with a bar showing how each compares to the top one.
