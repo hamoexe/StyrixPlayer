@@ -1,7 +1,7 @@
 #!/bin/sh
 # usage: sh release.sh [zip]   (zip defaults to nothing; pass it to unzip first)
 
-REPO_DIR="/path/to/your/repo"
+REPO_DIR="/data/data/com.termux/files/home/StyrixPlayer/"
 
 ZIP_FILE=""
 if [ -n "$1" ]; then

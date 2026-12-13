@@ -3,6 +3,20 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.49.0
+- New: Settings > Playback > Skip silence. Cuts silent gaps inside tracks (live albums, podcasts, long intros). With crossfade on, fade timing can be slightly less exact.
+- New: headset button actions. Settings > Playback lets you choose what double press, triple press and hold do on a wired or Bluetooth headset: next, previous, favorite, shuffle, repeat, forward 15 s, back 15 s or nothing. A single press still plays and pauses, with a short wait of 0.3 s so double presses can be told apart. Many headsets send hold to the voice assistant, so hold may not work on them.
+
+## 1.48.0
+- New: listening stats (Settings > Listening > Listening stats). Total time listened, number of plays, a bar chart of the last 14 days, and your top songs, artists and albums for the week, month, year or all time. A listen counts as a play after 30 seconds or half the song, like scrobbling services count.
+- New: Settings > Listening has a switch to stop keeping the history, and a button to clear it. Everything stays on this phone.
+
+## 1.47.0
+- New: Settings > Library > Hidden folders. Pick folders to leave out of your library (call recordings, WhatsApp audio and so on). Each folder shows how many songs it holds.
+- New: Settings > Library > Include voice notes and other audio, for audio files that are not marked as music. Ringtones, notification sounds and alarms always stay out.
+- New: Settings > Library > Rescan library, to look for new and removed songs without leaving Settings.
+- Changed: changing any library setting now rescans by itself when you go back to the songs.
+
 ## 1.46.0
 - New: a much better equalizer. Ten filters with a graph: drag a dot up or down for its gain, or turn on "Move frequency too" to drag sideways. Pick a band to set its gain, frequency and width exactly, and there is a preamp. It runs inside the player's own audio, so it behaves the same on every phone and also works through crossfades.
 - New: save your own profiles ("Save as…") next to the presets (Flat, Bass, Treble, Vocal, Rock, Pop, Electronic, Classical, Loudness).

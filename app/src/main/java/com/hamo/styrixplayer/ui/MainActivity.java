@@ -174,6 +174,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private boolean libraryLoaded, restoreDone;
     private long loadedMinLen = -1;
     private boolean loadedSmart = true;
+    private String loadedScanKey = "";
 
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
@@ -1052,7 +1053,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         if (tab == 3) refreshAccount();
         boolean settingsChanged = loadedMinLen >= 0
                 && (Prefs.minLenMs(this) != loadedMinLen
-                || Prefs.getBool(this, Prefs.SMART_TITLES, true) != loadedSmart);
+                || Prefs.getBool(this, Prefs.SMART_TITLES, true) != loadedSmart
+                || !Library.scanKey(this).equals(loadedScanKey));
         if (settingsChanged && hasAudioPermission()) {
             loadSongs();
         } else if (libraryLoaded) {
@@ -1130,6 +1132,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         }
         loadedMinLen = Prefs.minLenMs(this);
         loadedSmart = Prefs.getBool(this, Prefs.SMART_TITLES, true);
+        loadedScanKey = Library.scanKey(this);
         io.execute(() -> {
             Library.load(getApplicationContext());
             final List<Song> found = Library.all();

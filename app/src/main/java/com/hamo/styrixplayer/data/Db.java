@@ -38,7 +38,7 @@ public final class Db extends SQLiteOpenHelper {
     }
 
     private Db(Context c) {
-        super(c, "styrix.db", null, 6);
+        super(c, "styrix.db", null, 7);
     }
 
     @Override
@@ -52,6 +52,7 @@ public final class Db extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE track_speed (song_id INTEGER PRIMARY KEY, speed REAL NOT NULL)");
         createMetaTable(db);
         createLyricsTable(db);
+        createPlaysTable(db);
     }
 
     @Override
@@ -65,10 +66,114 @@ public final class Db extends SQLiteOpenHelper {
             // new lyrics providers: forget earlier "nothing found" results
             db.execSQL("DELETE FROM lyrics WHERE synced IS NULL AND plain IS NULL AND instrumental = 0");
         }
+        if (oldVersion < 7) createPlaysTable(db);
         if (oldVersion < 6 && oldVersion >= 4) {
             // lyrics you edited / saved yourself are never replaced by an online lookup
             db.execSQL("ALTER TABLE lyrics ADD COLUMN custom INTEGER NOT NULL DEFAULT 0");
         }
+    }
+
+    private static void createPlaysTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "song_id TEXT NOT NULL, title TEXT, artist TEXT, album TEXT, started_at INTEGER NOT NULL, "
+                + "listened_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL, counted INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS plays_time ON plays (started_at)");
+    }
+
+    // ---------- listening stats ----------
+
+    /** One line of a top list. */
+    public static final class Stat {
+        public final String id, title, subtitle;
+        public final int plays;
+        public final long ms;
+
+        Stat(String id, String title, String subtitle, int plays, long ms) {
+            this.id = id;
+            this.title = title;
+            this.subtitle = subtitle;
+            this.plays = plays;
+            this.ms = ms;
+        }
+    }
+
+    /** What the stats page shows for a period. */
+    public static final class Stats {
+        public long totalMs;
+        public int plays, songs;
+        public final List<Stat> topSongs = new ArrayList<>();
+        public final List<Stat> topArtists = new ArrayList<>();
+        public final List<Stat> topAlbums = new ArrayList<>();
+        /** Listening time per day for the last 14 days, oldest first (the last one is today). */
+        public final long[] perDayMs = new long[14];
+    }
+
+    /** Records one listen. counted: long enough to count as a play (30 s, or half the song). */
+    public void addPlay(String songId, @Nullable String title, @Nullable String artist, @Nullable String album,
+                        long startedAt, long listenedMs, long durationMs, boolean counted) {
+        ContentValues v = new ContentValues();
+        v.put("song_id", songId);
+        v.put("title", title);
+        v.put("artist", artist);
+        v.put("album", album);
+        v.put("started_at", startedAt);
+        v.put("listened_ms", listenedMs);
+        v.put("duration_ms", durationMs);
+        v.put("counted", counted ? 1 : 0);
+        getWritableDatabase().insert("plays", null, v);
+    }
+
+    public void clearPlays() {
+        getWritableDatabase().delete("plays", null, null);
+    }
+
+    public Stats stats(long since) {
+        final SQLiteDatabase db = getReadableDatabase();
+        final Stats st = new Stats();
+        final String[] a = {String.valueOf(since)};
+        try (Cursor c = db.rawQuery("SELECT COALESCE(SUM(listened_ms),0), COALESCE(SUM(counted),0), "
+                + "COUNT(DISTINCT song_id) FROM plays WHERE started_at >= ?", a)) {
+            if (c.moveToFirst()) {
+                st.totalMs = c.getLong(0);
+                st.plays = c.getInt(1);
+                st.songs = c.getInt(2);
+            }
+        }
+        try (Cursor c = db.rawQuery("SELECT song_id, MAX(title), MAX(artist), SUM(counted) AS n, "
+                + "SUM(listened_ms) AS m FROM plays WHERE started_at >= ? GROUP BY song_id "
+                + "ORDER BY n DESC, m DESC LIMIT 10", a)) {
+            while (c.moveToNext()) {
+                st.topSongs.add(new Stat(c.getString(0), nz(c.getString(1)), nz(c.getString(2)),
+                        c.getInt(3), c.getLong(4)));
+            }
+        }
+        topBy(db, "artist", a, st.topArtists);
+        topBy(db, "album", a, st.topAlbums);
+        final long tz = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis());
+        final long today = (System.currentTimeMillis() + tz) / 86_400_000L;
+        try (Cursor c = db.rawQuery("SELECT (started_at + ?) / 86400000 AS d, SUM(listened_ms) FROM plays "
+                + "WHERE started_at >= ? GROUP BY d", new String[]{String.valueOf(tz),
+                String.valueOf(System.currentTimeMillis() - 15L * 86_400_000L)})) {
+            while (c.moveToNext()) {
+                final int back = (int) (today - c.getLong(0));
+                if (back >= 0 && back < 14) st.perDayMs[13 - back] += c.getLong(1);
+            }
+        }
+        return st;
+    }
+
+    private static void topBy(SQLiteDatabase db, String col, String[] a, List<Stat> out) {
+        try (Cursor c = db.rawQuery("SELECT " + col + ", SUM(counted), SUM(listened_ms) AS m FROM plays "
+                + "WHERE started_at >= ? AND " + col + " IS NOT NULL AND " + col + " != '' GROUP BY " + col
+                + " ORDER BY m DESC LIMIT 10", a)) {
+            while (c.moveToNext()) {
+                out.add(new Stat(c.getString(0), c.getString(0), "", c.getInt(1), c.getLong(2)));
+            }
+        }
+    }
+
+    private static String nz(@Nullable String s) {
+        return s == null ? "" : s;
     }
 
     private static void createLyricsTable(SQLiteDatabase db) {
@@ -309,10 +414,6 @@ public final class Db extends SQLiteOpenHelper {
             }
         }
         return out;
-    }
-
-    private static String nz(@Nullable String s) {
-        return s == null ? "" : s;
     }
 
     /** Removes everything stored about a song that no longer exists. */

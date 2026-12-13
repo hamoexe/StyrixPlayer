@@ -16,8 +16,16 @@ public final class SongScanner {
 
     private SongScanner() {}
 
+    /** Music only, or every audio file except ringtones, notification and alarm sounds. */
+    private static String musicFilter(boolean allAudio) {
+        return allAudio
+                ? "(" + MediaStore.Audio.Media.IS_RINGTONE + " = 0 AND " + MediaStore.Audio.Media.IS_NOTIFICATION
+                + " = 0 AND " + MediaStore.Audio.Media.IS_ALARM + " = 0)"
+                : MediaStore.Audio.Media.IS_MUSIC + " != 0";
+    }
+
     /** Queries MediaStore for music. Call off the main thread. */
-    public static List<Song> scan(Context context, long minDurationMs) {
+    public static List<Song> scan(Context context, long minDurationMs, boolean allAudio) {
         List<Song> songs = new ArrayList<>();
 
         Uri collection = Build.VERSION.SDK_INT >= 29
@@ -32,8 +40,7 @@ public final class SongScanner {
                 MediaStore.Audio.Media.ALBUM_ID,
                 MediaStore.Audio.Media.DURATION
         };
-        String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0 AND "
-                + MediaStore.Audio.Media.DURATION + " >= ?";
+        String selection = musicFilter(allAudio) + " AND " + MediaStore.Audio.Media.DURATION + " >= ?";
         String[] args = {String.valueOf(minDurationMs)};
         String sort = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC";
 
@@ -64,7 +71,7 @@ public final class SongScanner {
     }
 
     /** Folder of every music file, by id (relative path like "Music/Albums/"). Call off the main thread. */
-    public static java.util.Map<Long, String> folders(Context context) {
+    public static java.util.Map<Long, String> folders(Context context, boolean allAudio) {
         java.util.Map<Long, String> out = new java.util.HashMap<>();
         Uri collection = Build.VERSION.SDK_INT >= 29
                 ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -73,7 +80,7 @@ public final class SongScanner {
                 : MediaStore.Audio.Media.DATA;
         try (Cursor c = context.getContentResolver().query(collection,
                 new String[]{MediaStore.Audio.Media._ID, col},
-                MediaStore.Audio.Media.IS_MUSIC + " != 0", null, null)) {
+                musicFilter(allAudio), null, null)) {
             if (c == null) return out;
             while (c.moveToNext()) {
                 String v = c.getString(1);

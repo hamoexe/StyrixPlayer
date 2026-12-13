@@ -73,6 +73,7 @@ public class PlaybackService extends MediaLibraryService {
     private MediaLibraryService.MediaLibrarySession mediaSession;
     /** The song list a car browser opened last (a tapped song is sent without it). */
     private volatile String lastBrowseCtx;
+    private StatsTracker statsTracker;
     private final java.util.concurrent.ExecutorService browseExec =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private ExoPlayer player;
@@ -307,7 +308,22 @@ public class PlaybackService extends MediaLibraryService {
     public static void widgetAction(String what) {
         final PlaybackService s = instance;
         if (s == null || s.player == null || what == null) return;
-        final Player p = s.mediaSession != null ? s.mediaSession.getPlayer() : s.player;
+        s.runAction(what);
+    }
+
+    /** Applies the "skip silence" setting to the running player (Settings calls this). */
+    public static void refreshSkipSilence() {
+        final PlaybackService s = instance;
+        if (s == null || s.player == null) return;
+        s.handler.post(() -> {
+            if (s.player != null) s.player.setSkipSilenceEnabled(Prefs.getBool(s, Prefs.SKIP_SILENCE, false));
+        });
+    }
+
+    /** One of: play, next, prev, fav, shuffle, repeat, fwd, back (anything else does nothing). */
+    private void runAction(String what) {
+        final PlaybackService s = this;
+        final Player p = mediaSession != null ? mediaSession.getPlayer() : player;
         switch (what) {
             case "play":
                 if (p.isPlaying() || p.getPlayWhenReady()) p.pause(); else p.play();
@@ -321,9 +337,44 @@ public class PlaybackService extends MediaLibraryService {
                         : Player.REPEAT_MODE_OFF);
                 break;
             case "fav": s.toggleHeart(); break;
+            case "fwd": p.seekTo(Math.min(p.getDuration() == C.TIME_UNSET ? Long.MAX_VALUE : p.getDuration(),
+                    p.getCurrentPosition() + 15_000)); break;
+            case "back": p.seekTo(Math.max(0, p.getCurrentPosition() - 15_000)); break;
             default: break;
         }
         s.pushWidget();
+    }
+
+    // ---- headset button: one press plays/pauses, the other presses do what Settings says ----
+
+    private int hsClicks;
+    private boolean hsLong;
+    private final Runnable hsRun = () -> {
+        final int n = hsClicks;
+        hsClicks = 0;
+        if (n <= 0) return;
+        runAction(n == 1 ? "play"
+                : Prefs.getString(this, n == 2 ? Prefs.HS_DOUBLE : Prefs.HS_TRIPLE, n == 2 ? "next" : "prev"));
+    };
+
+    private boolean headsetButton(android.view.KeyEvent e) {
+        final int code = e.getKeyCode();
+        if (code != android.view.KeyEvent.KEYCODE_HEADSETHOOK
+                && code != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false;
+        if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+        if (e.getRepeatCount() == 0) {
+            hsLong = false;
+            hsClicks++;
+            handler.removeCallbacks(hsRun);
+            if (hsClicks >= 3) hsRun.run(); else handler.postDelayed(hsRun, 300);
+        } else if (!hsLong) {
+            // held down: this was not a click
+            hsLong = true;
+            hsClicks = 0;
+            handler.removeCallbacks(hsRun);
+            runAction(Prefs.getString(this, Prefs.HS_LONG, "none"));
+        }
+        return true;
     }
 
     private void pushWidget() {
@@ -465,6 +516,13 @@ public class PlaybackService extends MediaLibraryService {
                 }
                 return AutoBrowser.resolve(PlaybackService.this, items);
             }, browseExec);
+        }
+
+        @Override
+        public boolean onMediaButtonEvent(MediaSession session, MediaSession.ControllerInfo controller,
+                                          Intent intent) {
+            final android.view.KeyEvent ke = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+            return ke != null && headsetButton(ke);
         }
 
         @Override
@@ -665,6 +723,9 @@ public class PlaybackService extends MediaLibraryService {
                 .build();
         player.addListener(playerListener);
         EqEngine.attach(this, player.getAudioSessionId());
+        player.setSkipSilenceEnabled(Prefs.getBool(this, Prefs.SKIP_SILENCE, false));
+        statsTracker = new StatsTracker(this, player);
+        player.addListener(statsTracker);
         ParamEq.load(this);
         ParamEq.watchOutputs(this);
         Normalizer.bindMain(this, player, renderers.lastGain);
@@ -791,6 +852,7 @@ public class PlaybackService extends MediaLibraryService {
         instance = null;
         handler.removeCallbacks(widgetTick);
         PlayerWidget.serviceStopped(this);
+        if (statsTracker != null) statsTracker.release();
         ParamEq.unwatchOutputs(this);
         EqEngine.release();
         com.hamo.styrixplayer.yt.YtDownloads.removeListener(layoutRefresh);

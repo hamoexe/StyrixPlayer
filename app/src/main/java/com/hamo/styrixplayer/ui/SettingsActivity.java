@@ -111,17 +111,63 @@ public class SettingsActivity extends BaseActivity {
                     .show();
         });
 
+        addSwitch("Include voice notes and other audio",
+                "Show audio files that are not marked as music (recordings, voice messages). Ringtones and alarms stay hidden.",
+                Prefs.SCAN_ALL_AUDIO, false);
+
+        final TextView hiddenValue = addValueRow("Hidden folders",
+                "Songs inside these folders are left out of your library", hiddenLabel());
+        ((View) hiddenValue.getParent()).setOnClickListener(v -> pickHiddenFolders(hiddenValue));
+
+        final View rescan = inflateRow("Rescan library",
+                "Look for new and removed songs now");
+        rescan.setOnClickListener(v -> {
+            android.widget.Toast.makeText(this, I18n.t("Scanning..."), android.widget.Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                com.hamo.styrixplayer.data.Library.load(getApplicationContext());
+                final int n = com.hamo.styrixplayer.data.Library.all().size();
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    android.widget.Toast.makeText(this, n + " " + I18n.t("songs"), android.widget.Toast.LENGTH_SHORT).show();
+                    hiddenValue.setText(hiddenLabel());
+                });
+            }).start();
+        });
+
         addSwitch("Clean up song titles",
                 "Moves (Slowed), [Remix] and similar into small labels. Applies after a rescan.",
                 Prefs.SMART_TITLES, true);
 
+        // ----- Listening stats -----
+        addSection("Listening");
+        View statsRow = inflateRow("Listening stats", "Time listened, top songs, artists and albums");
+        statsRow.setOnClickListener(v -> StatsOverlay.show(this));
+        addSwitch("Keep a listening history",
+                "Remember what you play and for how long, on this phone only. Turning it off keeps what is already there.",
+                Prefs.STATS, true);
+        View clearStats = inflateRow("Clear listening history", "Delete everything the stats page is built from");
+        clearStats.setOnClickListener(v -> new ThemedDialogBuilder(this)
+                .setTitle("Clear listening history?")
+                .setMessage("Your stats will start from zero. Songs, playlists and favorites are not touched.")
+                .setPositiveButton("Clear", (dd, w) -> new Thread(() ->
+                        com.hamo.styrixplayer.data.Db.get(this).clearPlays()).start())
+                .setNegativeButton("Cancel", null)
+                .show());
+
         // ----- Playback -----
         addSection("Playback");
+        addSwitch("Skip silence",
+                "Cuts long quiet stretches inside songs, like silent gaps and pauses. Crossfade timing can be a little less exact.",
+                Prefs.SKIP_SILENCE, false);
+        addHeadsetRow("Headset: double press", "Two quick presses of the headset or car button", Prefs.HS_DOUBLE, "next");
+        addHeadsetRow("Headset: triple press", "Three quick presses", Prefs.HS_TRIPLE, "prev");
+        addHeadsetRow("Headset: press and hold", "Holding the button down (some headsets send this to the voice assistant instead)",
+                Prefs.HS_LONG, "none");
         addSwitch("Resume where you left off",
                 "Restore your queue and position when the app starts", Prefs.RESUME, true);
         final TextView xfValue = addValueRow("Crossfade",
                 "Blends the end of a song into the next one. Off keeps gapless playback. "
-                        + "The equalizer and reverb do not apply to the fading-out end.", xfLabel());
+                        + "Turn it off if you prefer gapless.", xfLabel());
         ((View) xfValue.getParent()).setOnClickListener(v -> pickCrossfade(xfValue));
         addSwitch("Also fade when I skip",
                 "Crossfade when you tap next, previous or pick a song. Off: skipping is instant, and only the end of a song fades.",
@@ -672,6 +718,7 @@ public class SettingsActivity extends BaseActivity {
     @Override
     protected void onPause() {
         com.hamo.styrixplayer.playback.Normalizer.refresh();
+        com.hamo.styrixplayer.playback.PlaybackService.refreshSkipSilence();
         if (normSummary != null) normSummary.removeCallbacks(normPoll);
         super.onPause();
     }
@@ -718,6 +765,73 @@ public class SettingsActivity extends BaseActivity {
                 .setView(col)
                 .setPositiveButton("OK", null)
                 .show();
+    }
+
+    private static final String[] HS_CODES = {"play", "next", "prev", "fav", "shuffle", "repeat", "fwd", "back", "none"};
+    private static final String[] HS_LABELS = {"Play / pause", "Next song", "Previous song", "Favorite this song",
+            "Shuffle on / off", "Repeat mode", "Forward 15 seconds", "Back 15 seconds", "Do nothing"};
+
+    private static String hsLabel(String code) {
+        for (int i = 0; i < HS_CODES.length; i++) if (HS_CODES[i].equals(code)) return HS_LABELS[i];
+        return HS_LABELS[HS_LABELS.length - 1];
+    }
+
+    /** A row that picks what a headset button gesture does. */
+    private void addHeadsetRow(final String title, String summary, final String key, final String def) {
+        final TextView value = addValueRow(title, summary, hsLabel(Prefs.getString(this, key, def)));
+        ((View) value.getParent()).setOnClickListener(v -> {
+            final String cur = Prefs.getString(this, key, def);
+            int checked = HS_CODES.length - 1;
+            for (int i = 0; i < HS_CODES.length; i++) if (HS_CODES[i].equals(cur)) checked = i;
+            new ThemedDialogBuilder(this)
+                    .setTitle(title)
+                    .setSingleChoiceItems(HS_LABELS, checked, (dialog, which) -> {
+                        Prefs.setString(this, key, HS_CODES[which]);
+                        value.setText(HS_LABELS[which]);
+                        dialog.dismiss();
+                    })
+                    .show();
+        });
+    }
+
+    private String hiddenLabel() {
+        final int n = com.hamo.styrixplayer.data.Library.excluded(this).size();
+        return n == 0 ? I18n.t("None") : n + " " + I18n.t(n == 1 ? "folder" : "folders");
+    }
+
+    /** A list of every folder with music in it; tick the ones to leave out. */
+    private void pickHiddenFolders(final TextView value) {
+        new Thread(() -> {
+            com.hamo.styrixplayer.data.Library.ensureLoaded(getApplicationContext());
+            final java.util.TreeMap<String, Integer> counts = com.hamo.styrixplayer.data.Library.folderCounts();
+            final java.util.List<String> hidden = com.hamo.styrixplayer.data.Library.excluded(this);
+            for (String h : hidden) if (!counts.containsKey(h)) counts.put(h, 0);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (counts.isEmpty()) {
+                    android.widget.Toast.makeText(this, I18n.t("No folders found yet"), android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String[] names = counts.keySet().toArray(new String[0]);
+                final String[] labels = new String[names.length];
+                final boolean[] on = new boolean[names.length];
+                for (int i = 0; i < names.length; i++) {
+                    labels[i] = names[i] + "  (" + counts.get(names[i]) + ")";
+                    on[i] = hidden.contains(names[i]);
+                }
+                new ThemedDialogBuilder(this)
+                        .setTitle("Hide these folders")
+                        .setMultiChoiceItems(labels, on, (d, which, checked) -> on[which] = checked)
+                        .setPositiveButton("Done", (d, w) -> {
+                            final java.util.List<String> chosen = new java.util.ArrayList<>();
+                            for (int i = 0; i < names.length; i++) if (on[i]) chosen.add(names[i]);
+                            com.hamo.styrixplayer.data.Library.setExcluded(this, chosen);
+                            value.setText(hiddenLabel());
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            });
+        }).start();
     }
 
     private String minLenLabel() {

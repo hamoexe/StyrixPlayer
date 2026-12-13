@@ -29,6 +29,13 @@ public final class Prefs {
     public static final String SMART_TITLES = "smart_titles";    // clean up messy titles
     public static final String VIDEO_AMBIENT = "video_ambient";    // 0 calm, 1 normal, 2 fast, 3 live
     public static final String BG_MESH = "bg_mesh";              // corner-to-corner color mesh behind the player (off: blurred cover)
+    public static final String SCAN_EXCLUDED = "scan_excluded";  // hidden folders, one per line ("Music/Calls/")
+    public static final String SCAN_ALL_AUDIO = "scan_all_audio"; // also voice notes and other audio that is not music
+    public static final String STATS = "stats_on";               // keep a history of what you listen to
+    public static final String SKIP_SILENCE = "skip_silence";    // cut long quiet stretches inside songs
+    public static final String HS_DOUBLE = "hs_double";          // headset button: two presses (action code)
+    public static final String HS_TRIPLE = "hs_triple";          // three presses
+    public static final String HS_LONG = "hs_long";              // press and hold
     public static final String CAR_LYRICS = "car_lyrics";        // current lyric line as the title in Android Auto
     public static final String VISUALIZER = "visualizer";        // dancing bars above the seek bar
     public static final String VIZ_STYLE = "viz_style";          // 0 bars, 1 smooth line
