@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.50.0
+- Changed: Settings is much shorter. Every section is closed at first; tap a heading to open it and the others close.
+- Changed: listening stats page redesigned. Cards for total time, plays and songs, a 14-day chart with weekday letters where you can tap a bar to see its time, and a Most played list you can switch between songs, artists and albums, with a bar showing how each compares to the top one.
+- Fixed: the stats title no longer sits under the status bar, and the selected period (Week, Month, Year, All time) is easy to see.
+
 ## 1.49.1
 - Improved: the update dialog now shows the notes of every version you skipped, newest first, not only the latest one.
 - Improved: the GitHub release notes now combine every changelog entry since the last published release, so versions that were never released are not lost.

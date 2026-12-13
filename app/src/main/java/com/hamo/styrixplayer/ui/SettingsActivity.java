@@ -890,14 +890,25 @@ public class SettingsActivity extends BaseActivity {
         t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
         t.setTextColor(MaterialColors.getColor(t, com.google.android.material.R.attr.colorOnSurface));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tl.setMarginStart((int) (12 * d));
         head.addView(t, tl);
 
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hl.setMargins((int) (6 * d), (int) (24 * d), 0, (int) (10 * d));
+        hl.setMargins(0, (int) (8 * d), 0, (int) (4 * d));
+        head.setPadding((int) (6 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+        final android.util.TypedValue tv = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        head.setBackgroundResource(tv.resourceId);
+        head.setClickable(true);
         container.addView(head, hl);
+
+        final android.widget.ImageView chev = new android.widget.ImageView(this);
+        chev.setImageResource(R.drawable.ic_expand_more);
+        chev.setImageTintList(android.content.res.ColorStateList.valueOf(MaterialColors.getColor(
+                chev, com.google.android.material.R.attr.colorOnSurfaceVariant)));
+        head.addView(chev, new LinearLayout.LayoutParams((int) (28 * d), (int) (28 * d)));
 
         card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -906,7 +917,31 @@ public class SettingsActivity extends BaseActivity {
         card.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
         container.addView(card, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // One section open at a time, all closed at first, so the page stays short.
+        final LinearLayout mine = card;
+        card.setVisibility(View.GONE);
+        cards.add(mine);
+        chevrons.add(chev);
+        head.setOnClickListener(v -> {
+            final boolean open = mine.getVisibility() != View.VISIBLE;
+            final android.transition.Transition tr = new android.transition.AutoTransition();
+            tr.setDuration(280);
+            android.transition.TransitionManager.beginDelayedTransition(container, tr);
+            for (int i = 0; i < cards.size(); i++) {
+                final boolean me = cards.get(i) == mine && open;
+                cards.get(i).setVisibility(me ? View.VISIBLE : View.GONE);
+                chevrons.get(i).animate().rotation(me ? 180f : 0f).setDuration(280).start();
+            }
+            if (open && container.getParent() instanceof android.widget.ScrollView) {
+                final android.widget.ScrollView sv = (android.widget.ScrollView) container.getParent();
+                sv.postDelayed(() -> sv.smoothScrollTo(0, Math.max(0, head.getTop() - (int) (8 * d))), 300);
+            }
+        });
     }
+
+    private final java.util.List<LinearLayout> cards = new java.util.ArrayList<>();
+    private final java.util.List<View> chevrons = new java.util.ArrayList<>();
 
     private View inflateRow(String title, String summary) {
         LinearLayout into = card != null ? card : container;
