@@ -128,7 +128,60 @@ public final class Updater {
                     }
                 }
             }
-            return r.version.isEmpty() ? null : r;
+            if (r.version.isEmpty()) return null;
+            if (compare(r.version, AppInfo.VERSION_NAME) > 0) {
+                try {
+                    r.notes = withSkipped(r);
+                } catch (Exception ignored) {
+                    // keep the latest notes only
+                }
+            }
+            return r;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /**
+     * Notes of every release between the installed version and the newest one, newest first, so
+     * someone who skipped versions sees everything that changed.
+     */
+    private static String withSkipped(Release latest) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(
+                "https://api.github.com/repos/" + REPO + "/releases?per_page=30").openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(10000);
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("User-Agent", "StyrixPlayer/" + AppInfo.VERSION_NAME);
+        try {
+            if (c.getResponseCode() != 200) return latest.notes;
+            StringBuilder sb = new StringBuilder();
+            try (InputStream in = c.getInputStream();
+                 BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line).append('\n');
+            }
+            JSONArray arr = new JSONArray(sb.toString());
+            java.util.List<String[]> found = new java.util.ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (o.optBoolean("draft") || o.optBoolean("prerelease")) continue;
+                String tag = o.optString("tag_name", "");
+                String v = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
+                if (v.isEmpty() || v.equals(latest.version)) continue;
+                if (compare(v, AppInfo.VERSION_NAME) <= 0 || compare(v, latest.version) >= 0) continue;
+                String body = o.optString("body", "").trim();
+                if (!body.isEmpty()) found.add(new String[]{v, body});
+            }
+            if (found.isEmpty()) return latest.notes;
+            java.util.Collections.sort(found, (x, y) -> compare(y[0], x[0]));
+            StringBuilder out = new StringBuilder();
+            if (!latest.notes.isEmpty()) out.append(latest.version).append("\n").append(latest.notes);
+            for (String[] f : found) {
+                if (out.length() > 0) out.append("\n\n");
+                out.append(f[0]).append("\n").append(f[1]);
+            }
+            return out.toString();
         } finally {
             c.disconnect();
         }
