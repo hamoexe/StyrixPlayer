@@ -3,9 +3,6 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
-## 1.50.2
-- Changed: About page redesigned. A smaller badge, the version in a pill, a Check for updates button, and the links in one rounded card with an icon on each row.
-
 ## 1.50.1
 - Fixed: the About page and other full-screen pages no longer slide under the status bar.
 - Changed: the About text now mentions the parametric equalizer and Android Auto.

@@ -45,17 +45,14 @@ public final class AboutOverlay {
                         + "Made by Hamo (STYR1X), one release at a time."));
 
         final LinearLayout links = page.findViewById(R.id.about_links);
-        row(a, links, R.drawable.ic_person, "GitHub", AppInfo.GITHUB_URL.replace("https://", ""),
-                v -> open(a, AppInfo.GITHUB_URL));
-        row(a, links, R.drawable.ic_code, I18n.t("Source and releases"), "github.com/" + Updater.REPO,
+        row(a, links, "GitHub", AppInfo.GITHUB_URL.replace("https://", ""), v -> open(a, AppInfo.GITHUB_URL));
+        row(a, links, I18n.t("Source and releases"), "github.com/" + Updater.REPO,
                 v -> open(a, "https://github.com/" + Updater.REPO));
-        row(a, links, R.drawable.ic_send, "Telegram", AppInfo.TELEGRAM_URL.replace("https://", ""),
-                v -> open(a, AppInfo.TELEGRAM_URL));
-        row(a, links, R.drawable.ic_lyrics, "Styrics", I18n.t("The lyrics library behind the synced lyrics"),
+        row(a, links, "Telegram", AppInfo.TELEGRAM_URL.replace("https://", ""), v -> open(a, AppInfo.TELEGRAM_URL));
+        row(a, links, "Styrics", I18n.t("The lyrics library behind the synced lyrics"),
                 v -> open(a, AppInfo.STYRICS_URL));
-        final com.google.android.material.button.MaterialButton upd = page.findViewById(R.id.about_update);
-        upd.setText(I18n.t("Check for updates"));
-        upd.setOnClickListener(v -> Updater.check(a, true));
+        row(a, links, I18n.t("Check for updates"), I18n.t("See if a newer version is available"),
+                v -> Updater.check(a, true));
 
         // the badge grows in; the two rings turn slowly in opposite directions; the note breathes
         final View hero = page.findViewById(R.id.about_hero);
@@ -105,31 +102,15 @@ public final class AboutOverlay {
         return an;
     }
 
-    private static void row(AppCompatActivity a, LinearLayout into, int icon, String title, String summary,
+    private static void row(AppCompatActivity a, LinearLayout into, String title, String summary,
                             View.OnClickListener click) {
-        final float d = a.getResources().getDisplayMetrics().density;
         final View row = LayoutInflater.from(a).inflate(R.layout.row_setting, into, false);
         ((TextView) row.findViewById(R.id.row_title)).setText(title);
         ((TextView) row.findViewById(R.id.row_summary)).setText(summary);
         row.setOnClickListener(click);
-        final LinearLayout wrap = (LinearLayout) row;
-        // icon in front, chevron at the end
-        final android.widget.ImageView ic = new android.widget.ImageView(a);
-        ic.setBackgroundResource(R.drawable.bg_section_icon);
-        ic.setImageResource(icon);
-        ic.setImageTintList(android.content.res.ColorStateList.valueOf(com.google.android.material.color.MaterialColors
-                .getColor(ic, com.google.android.material.R.attr.colorOnPrimaryContainer)));
-        final int ip = Math.round(9 * d);
-        ic.setPadding(ip, ip, ip, ip);
-        final LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Math.round(40 * d), Math.round(40 * d));
-        il.setMarginEnd(Math.round(14 * d));
-        wrap.addView(ic, 0, il);
-        final android.widget.ImageView ch = new android.widget.ImageView(a);
-        ch.setImageResource(R.drawable.ic_chevron_right);
-        ch.setImageTintList(android.content.res.ColorStateList.valueOf(com.google.android.material.color.MaterialColors
-                .getColor(ch, com.google.android.material.R.attr.colorOnSurfaceVariant)));
-        wrap.addView(ch, new LinearLayout.LayoutParams(Math.round(24 * d), Math.round(24 * d)));
-        into.addView(row);
+        final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getLayoutParams();
+        lp.bottomMargin = Math.round(8 * a.getResources().getDisplayMetrics().density);
+        into.addView(row, lp);
     }
 
     private static void open(AppCompatActivity a, String url) {

@@ -118,5 +118,16 @@ public abstract class BaseActivity extends AppCompatActivity {
                     r + bars.right, b + (bottom ? bars.bottom : 0));
             return insets;
         });
+        // Views added after the window was laid out (the overlay pages) never get the first
+        // dispatch, so ask again and read the root insets directly as a fallback.
+        v.post(() -> {
+            ViewCompat.requestApplyInsets(v);
+            final WindowInsetsCompat w = ViewCompat.getRootWindowInsets(v);
+            if (w == null) return;
+            final Insets bars = w.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(l + bars.left, t + (top ? bars.top : 0),
+                    r + bars.right, b + (bottom ? bars.bottom : 0));
+        });
     }
 }
