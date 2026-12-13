@@ -175,16 +175,34 @@ public final class Updater {
             }
             if (found.isEmpty()) return latest.notes;
             java.util.Collections.sort(found, (x, y) -> compare(y[0], x[0]));
-            StringBuilder out = new StringBuilder();
-            if (!latest.notes.isEmpty()) out.append(latest.version).append("\n").append(latest.notes);
+            // The newest release may already hold combined notes (headed "### 1.2.3" per version),
+            // and so may an older one. Add a body only when its version is not in the text yet.
+            final StringBuilder out = new StringBuilder();
+            final String first = latest.notes.trim();
+            if (!first.isEmpty()) {
+                if (!first.startsWith("#")) out.append(latest.version).append("\n");
+                out.append(first);
+            }
             for (String[] f : found) {
+                if (hasVersion(out.toString(), f[0])) continue;
                 if (out.length() > 0) out.append("\n\n");
-                out.append(f[0]).append("\n").append(f[1]);
+                if (!f[1].startsWith("#")) out.append(f[0]).append("\n");
+                out.append(f[1]);
             }
             return out.toString();
         } finally {
             c.disconnect();
         }
+    }
+
+    /** True when some line of the text is just this version, with or without leading '#'. */
+    private static boolean hasVersion(String text, String v) {
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            while (t.startsWith("#")) t = t.substring(1);
+            if (t.trim().equals(v)) return true;
+        }
+        return false;
     }
 
     /** Compares "1.17.2" style versions numerically. Returns >0 when a is newer. */

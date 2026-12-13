@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.50.3
+- Fixed: the update dialog showed the same version heading twice and listed some versions twice when several updates were combined.
+
 ## 1.50.2
 - Changed: About page redesigned. A smaller badge, the version in a pill, a Check for updates button, and the links in one rounded card with an icon on each row.
 
