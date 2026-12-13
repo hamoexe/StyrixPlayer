@@ -6,7 +6,7 @@
 
 **A music player for Android that follows the colors of what you listen to.**
 
-Local library and YouTube Music, word-by-word synced lyrics, and a player that repaints itself from the cover art or the playing video.
+Local library and YouTube Music, word-by-word synced lyrics, a real parametric equalizer, Android Auto, and a player that repaints itself from the cover art or the playing video.
 
 [![Release](https://img.shields.io/github/v/release/hamoexe/StyrixPlayer?style=for-the-badge&color=6750A4&label=release)](../../releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/hamoexe/StyrixPlayer/total?style=for-the-badge&color=6750A4)](../../releases)
@@ -45,6 +45,14 @@ The whole app repaints itself from the cover that is playing.
 
 <table>
   <tr>
+    <td align="center"><img src="docs/screenshots/equalizer.jpg" width="230" /><br/><sub><b>Equalizer</b><br/>10 bands, draggable curve</sub></td>
+    <td align="center"><img src="docs/screenshots/widget.jpg" width="230" /><br/><sub><b>Home-screen widget</b><br/>colors follow the cover</sub></td>
+    <td align="center"><img src="docs/screenshots/stats.jpg" width="230" /><br/><sub><b>Listening stats</b><br/>top songs, artists, albums</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td align="center"><img src="docs/screenshots/youtube.jpg" width="140" /><br/><sub><b>YouTube Music</b></sub></td>
     <td align="center"><img src="docs/screenshots/queue.jpg" width="140" /><br/><sub><b>Queue</b></sub></td>
     <td align="center"><img src="docs/screenshots/playlists.jpg" width="140" /><br/><sub><b>Playlists</b></sub></td>
@@ -57,11 +65,25 @@ The whole app repaints itself from the cover that is playing.
 ## Features
 
 ### 🎵 Playback
-- Local library with songs, albums, artists, playlists and favorites
+- Local library with songs, albums, artists, playlists and favorites, in tabs
+- Gapless playback and crossfade between songs (crossfade can be turned off)
+- Volume normalization, so loud and quiet songs play at the same level
+- Skip silence, to cut quiet gaps inside tracks
 - YouTube Music: search, stream and queue, with a signed-in account
 - Speed and pitch control, sleep timer, shuffle and repeat
 - Music cache so streamed songs replay instantly, even offline
 - Video mode for streamed songs: the video runs edge to edge on top, with the lyrics (or the cover) below
+
+### 🎚️ Sound
+- 10-band parametric equalizer with a draggable curve, preamp, built-in presets and your own saved profiles
+- Remembers a profile per output: Bluetooth headphones, wired, USB or the phone speaker switch automatically
+- Bass boost and reverb
+
+### 🚗 Everywhere you listen
+- **Android Auto**: browse favorites, playlists, albums, artists and all songs, with covers, queue and voice search
+- Lyrics in the car, shown line by line in the title
+- **Home-screen widget** with cover, wavy progress, shuffle, repeat, favorite, and buttons that open lyrics or the queue
+- Headset buttons: double press, triple press and hold can do next, previous, favorite, shuffle, repeat or jump 15 seconds
 
 ### 🎤 Lyrics
 - Synced lyrics from LyricsPlus, BiniLyrics and LRCLIB, picked automatically or chosen by you
@@ -72,6 +94,10 @@ The whole app repaints itself from the cover that is playing.
 - Buttons and panels are frosted glass tinted by the colors behind them
 - A wavy seek bar that rolls while music plays and settles flat when you pause
 - A "most listened" bar above the seek bar shows which parts of a song you replay
+
+### 📊 Library and stats
+- Hide folders from your library (call recordings, WhatsApp audio) and optionally include voice notes
+- Listening stats: time listened, plays, a 14-day chart, and top songs, artists and albums by week, month, year or all time. Everything stays on your phone, and you can turn it off or clear it
 
 ### ⬇️ Downloads and tags
 - Download YouTube **audio** to `Music/StyrixPlayer` with the cover and tags written into the file
