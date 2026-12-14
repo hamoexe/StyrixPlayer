@@ -160,9 +160,29 @@ public class PlaylistActivity extends BaseActivity {
     private void showMenu(View anchor) {
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Rename");
-        pm.getMenu().add(0, 2, 1, "Delete playlist");
+        pm.getMenu().add(0, 3, 1, "Share playlist");
+        pm.getMenu().add(0, 2, 2, "Delete playlist");
         pm.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) {
+            if (item.getItemId() == 3) {
+                final List<String> ids = new ArrayList<>();
+                int missing = 0;
+                for (Song s : songs) {
+                    final String v = com.hamo.styrixplayer.yt.YtLinks.get(this, s.id);
+                    if (v != null) ids.add(v);
+                    else missing++;
+                }
+                if (ids.isEmpty()) {
+                    Toast.makeText(this, "No song here has a YouTube link yet. Share a song once to link it.",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    if (missing > 0) {
+                        Toast.makeText(this, missing + " songs without a YouTube link were left out",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    com.hamo.styrixplayer.yt.YtLinks.shareText(this,
+                            playlistName + "\n" + com.hamo.styrixplayer.yt.YtLinks.idsUrl(ids));
+                }
+            } else if (item.getItemId() == 1) {
                 SongActions.promptName(this, "Rename playlist", playlistName, name -> {
                     Db.get(this).renamePlaylist(playlistId, name);
                     playlistName = name;

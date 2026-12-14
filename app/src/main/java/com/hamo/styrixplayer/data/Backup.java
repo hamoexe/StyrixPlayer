@@ -47,7 +47,7 @@ import java.util.zip.ZipOutputStream;
 public final class Backup {
     private static final int FORMAT = 1;
     private static final String[] PREFS = {"settings", "player", "yt_account", "yt_likes", "yt_downloads",
-            "video_ids", "heat", "replays"};
+            "video_ids", "heat", "replays", "yt_links"};
     private static final String[] DIRS = {"art", "covers"};
 
     private Backup() {}

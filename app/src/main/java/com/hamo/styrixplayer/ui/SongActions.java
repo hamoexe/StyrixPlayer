@@ -86,7 +86,11 @@ public final class SongActions {
         m.add(0, 3, 2, fav ? "Remove from favorites" : "Add to favorites");
         m.add(0, 4, 3, "Add to playlist…");
         if (playlistId >= 0) m.add(0, 5, 4, "Remove from this playlist");
-        m.add(0, 6, 5, "Delete from device");
+        m.add(0, 7, 5, "Share");
+        if (com.hamo.styrixplayer.yt.YtLinks.get(a, song.id) != null) {
+            m.add(0, 8, 6, "Pick another YouTube match\u2026");
+        }
+        m.add(0, 6, 7, "Delete from device");
 
         pm.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
@@ -110,6 +114,13 @@ public final class SongActions {
                     break;
                 case 6:
                     confirmDelete(a, song, c, onChanged);
+                    break;
+                case 7:
+                    YtMatchSheet.share(a, song);
+                    break;
+                case 8:
+                    YtMatchSheet.pick(a, song, v -> Toast.makeText(a, "YouTube match saved",
+                            Toast.LENGTH_SHORT).show());
                     break;
                 default:
                     break;

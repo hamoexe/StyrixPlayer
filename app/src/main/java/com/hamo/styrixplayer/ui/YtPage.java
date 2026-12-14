@@ -585,12 +585,30 @@ final class YtPage {
 
     private void onItemLongClick(int position, View anchor) {
         final YtItem item = items.get(position);
-        if (!item.isSong()) return;
+        if (!item.isSong()) {
+            final String url = com.hamo.styrixplayer.yt.YtLinks.playlistUrl(item.browseId);
+            if (url == null) return;
+            ThemedPopupMenu pp = new ThemedPopupMenu(anchor.getContext(), anchor);
+            pp.getMenu().add(0, 1, 0, "Share playlist");
+            pp.setOnMenuItemClickListener(mi -> {
+                com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(), item.title + "\n" + url);
+                return true;
+            });
+            pp.show();
+            return;
+        }
         ThemedPopupMenu pm = new ThemedPopupMenu(anchor.getContext(), anchor);
         pm.getMenu().add(0, 1, 0, "Play next");
         pm.getMenu().add(0, 2, 1, "Add to queue");
         if (!local.containsKey(item.track.videoId)) pm.getMenu().add(0, 3, 2, "Download to phone");
+        pm.getMenu().add(0, 4, 3, "Share");
         pm.setOnMenuItemClickListener(mi -> {
+            if (mi.getItemId() == 4) {
+                com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(),
+                        com.hamo.styrixplayer.yt.YtLinks.songText(item.track.title, item.track.artist,
+                                item.track.videoId));
+                return true;
+            }
             if (mi.getItemId() == 3) {
                 YtDownloads.start(app, item.track.videoId, item.track.title, item.track.artist,
                         item.track.thumbUrl);

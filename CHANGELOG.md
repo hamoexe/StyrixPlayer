@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.53.0
+- New: Share. Long-press a song on your phone and choose Share to send its YouTube link. The first time, the app searches YouTube and shows only videos with the same title and nearly the same length (it marks "same length"); you pick the right one once and it is remembered. Songs downloaded from the app already know their video. "Pick another YouTube match" fixes a wrong choice.
+- New: Share for YouTube songs (long-press a song on the YouTube tab) and for YouTube playlists (long-press a playlist). Your own playlists can be shared too, as one link that opens their songs on YouTube (up to 50 songs; songs without a YouTube link yet are left out).
+- Changed: backups now include the saved YouTube matches.
+
 ## 1.52.0
 - Improved: color handling in Ambient mode. Dark or dusty covers (navy, deep blue-grey, muted purple) used to be read as black and white, so the whole player turned grey. They now get a gentle second look and their hue is lifted, so the player is tinted like the cover. Only truly black-and-white covers stay grey.
 
