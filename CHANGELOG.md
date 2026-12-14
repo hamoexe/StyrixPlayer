@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.52.0
+- Improved: color handling in Ambient mode. Dark or dusty covers (navy, deep blue-grey, muted purple) used to be read as black and white, so the whole player turned grey. They now get a gentle second look and their hue is lifted, so the player is tinted like the cover. Only truly black-and-white covers stay grey.
+
 ## 1.51.2
 - Fixed: smooth speed changes now work for big jumps too (for example 0.8x to 1x), not only small steps. Moving the speed slider, tapping it or pressing reset all glide the same way, and dragging stays smooth because the speed follows your finger like a spring.
 

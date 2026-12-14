@@ -122,25 +122,45 @@ public final class AppTheme {
         return dh < 14f && Math.abs(x[1] - y[1]) < 0.2f && Math.abs(x[2] - y[2]) < 0.2f;
     }
 
-    /** The most "colorful" shade in the picture, ignoring near-black, near-white and grey. */
+    /**
+     * The most "colorful" shade in the picture. Vivid covers are judged first, ignoring near-black,
+     * near-white and grey. A dark or washed-out cover that still leans to one hue (a navy or dusty
+     * blue-grey one) gets a second, gentler look and its hue is lifted so the UI is tinted, not grey.
+     * Only a truly black-and-white cover gives the grey seed.
+     */
     static int seedFrom(Bitmap src) {
-        Bitmap s = Bitmap.createScaledBitmap(src, 48, 48, true);
-        final int buckets = 12;
-        double[] weight = new double[buckets], sx = new double[buckets], sy = new double[buckets],
-                ss = new double[buckets], sv = new double[buckets];
-        double allH = 0, allS = 0, allV = 0;
-        float[] hsv = new float[3];
-        int n = 0;
+        final Bitmap s = Bitmap.createScaledBitmap(src, 48, 48, true);
+        final int n = s.getWidth() * s.getHeight();
+        final int strict = pickHue(s, 0.18f, 0.22f, n * 0.03, false);
+        if (strict != 0) return strict;
+        final int soft = pickHue(s, 0.06f, 0.09f, n * 0.05, true);
+        if (soft != 0) return soft;
+        // black-and-white cover: a pure grey seed (no hue at all) so the whole UI stays B&W
+        double allV = 0;
+        final float[] hsv = new float[3];
         for (int y = 0; y < s.getHeight(); y++) {
             for (int x = 0; x < s.getWidth(); x++) {
                 Color.colorToHSV(s.getPixel(x, y), hsv);
-                allS += hsv[1];
                 allV += hsv[2];
-                n++;
-                if (hsv[2] < 0.18f || hsv[1] < 0.22f) continue;
-                double w = hsv[1] * (0.35 + hsv[2]);
-                int bk = ((int) (hsv[0] / 30f)) % buckets;
-                double rad = Math.toRadians(hsv[0]);
+            }
+        }
+        final float v = (float) (allV / Math.max(1, n));
+        return Color.HSVToColor(new float[]{0f, 0f, Math.max(0.35f, Math.min(0.8f, v))});
+    }
+
+    /** The strongest hue group among pixels above the given value and saturation; 0 if there is none. */
+    private static int pickHue(Bitmap s, float minV, float minS, double minWeight, boolean lift) {
+        final int buckets = 12;
+        final double[] weight = new double[buckets], sx = new double[buckets], sy = new double[buckets],
+                ss = new double[buckets], sv = new double[buckets];
+        final float[] hsv = new float[3];
+        for (int y = 0; y < s.getHeight(); y++) {
+            for (int x = 0; x < s.getWidth(); x++) {
+                Color.colorToHSV(s.getPixel(x, y), hsv);
+                if (hsv[2] < minV || hsv[1] < minS) continue;
+                final double w = hsv[1] * (lift ? 0.6 + hsv[2] : 0.35 + hsv[2]);
+                final int bk = ((int) (hsv[0] / 30f)) % buckets;
+                final double rad = Math.toRadians(hsv[0]);
                 weight[bk] += w;
                 sx[bk] += Math.cos(rad) * w;
                 sy[bk] += Math.sin(rad) * w;
@@ -150,15 +170,19 @@ public final class AppTheme {
         }
         int best = 0;
         for (int i = 1; i < buckets; i++) if (weight[i] > weight[best]) best = i;
-        if (weight[best] < n * 0.03) {
-            // black-and-white cover: a pure grey seed (no hue at all) so the whole UI stays B&W
-            float v = (float) (allV / Math.max(1, n));
-            return Color.HSVToColor(new float[]{0f, 0f, Math.max(0.35f, Math.min(0.8f, v))});
-        }
+        // the weight is saturation-scaled, so a dull cover needs a lower bar to count as tinted
+        if (weight[best] < (lift ? minWeight * 0.25 : minWeight)) return 0;
         double hue = Math.toDegrees(Math.atan2(sy[best], sx[best]));
         if (hue < 0) hue += 360;
-        float sat = (float) Math.max(0.5, Math.min(0.92, ss[best] / weight[best]));
-        float val = (float) Math.max(0.55, Math.min(0.92, sv[best] / weight[best]));
+        float sat = (float) (ss[best] / weight[best]);
+        float val = (float) (sv[best] / weight[best]);
+        if (lift) {
+            sat = Math.max(0.45f, Math.min(0.8f, sat * 2.4f));
+            val = Math.max(0.6f, Math.min(0.9f, val * 1.8f));
+        } else {
+            sat = Math.max(0.5f, Math.min(0.92f, sat));
+            val = Math.max(0.55f, Math.min(0.92f, val));
+        }
         return Color.HSVToColor(new float[]{(float) hue, sat, val});
     }
 
