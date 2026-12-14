@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.54.0
+- New: open YouTube links in StyrixPlayer. When someone sends you a youtu.be, youtube.com or music.youtube.com link, Android now offers StyrixPlayer next to YouTube. For a song you get Play now, Play next, Add to queue, Download to phone, or Open in YouTube. For a playlist you get Play all, Shuffle, Add all to queue, Download all, or Open in YouTube.
+- New: Download all. Long-press a playlist or album on the YouTube tab, or long-press a song inside an opened playlist, and choose Download all. The app asks once, skips songs you already have, and queues the rest one after another.
+
 ## 1.53.0
 - New: Share. Long-press a song on your phone and choose Share to send its YouTube link. The first time, the app searches YouTube and shows only videos with the same title and nearly the same length (it marks "same length"); you pick the right one once and it is remembered. Songs downloaded from the app already know their video. "Pick another YouTube match" fixes a wrong choice.
 - New: Share for YouTube songs (long-press a song on the YouTube tab) and for YouTube playlists (long-press a playlist). Your own playlists can be shared too, as one link that opens their songs on YouTube (up to 50 songs; songs without a YouTube link yet are left out).

@@ -39,7 +39,29 @@
             android:name=".ui.MainActivity"
             android:screenOrientation="portrait"
             android:exported="true"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop">
+            <!-- YouTube links: Android offers this app next to YouTube -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="youtu.be" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="www.youtube.com" />
+                <data android:host="youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
+                <data android:pathPrefix="/watch" />
+                <data android:pathPrefix="/playlist" />
+                <data android:pathPrefix="/shorts" />
+            </intent-filter>
+        </activity>
 
         <!-- Launcher icons: exactly one alias is enabled (see AppIcons). The first is the default. -->
         <activity-alias

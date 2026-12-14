@@ -168,6 +168,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
     private PlayerConnection connection;
     @Nullable private MediaController controller;
+    /** A YouTube link this app was asked to open, shown once the player is connected. */
+    @Nullable private android.net.Uri pendingLink;
 
     private int tab = 0;
     private String query = "";
@@ -417,6 +419,9 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             getSharedPreferences("player", MODE_PRIVATE).edit().putBoolean("lyrics_open", true).apply();
         }
         if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
+        if (savedInstanceState == null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
+            pendingLink = getIntent().getData();
+        }
 
         // playlists FAB
         FloatingActionButton fab = findViewById(R.id.fab_new_playlist);
@@ -1014,6 +1019,19 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             getSharedPreferences("player", MODE_PRIVATE).edit().putBoolean("lyrics_open", true).apply();
         }
         if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) mainRoot.post(this::expandPlayer);
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            pendingLink = intent.getData();
+            consumeLink();
+        }
+    }
+
+    /** Shows the sheet for a YouTube link once the player connection is there. */
+    private void consumeLink() {
+        if (pendingLink == null || controller == null) return;
+        final android.net.Uri u = pendingLink;
+        pendingLink = null;
+        setIntent(new Intent());   // a recreate must not open it again
+        YtLinkSheet.show(this, controller, u);
     }
 
     @Override
@@ -1037,6 +1055,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             controller = c;
             c.addListener(playerListener);
             AppTheme.onTrack(this, c.getCurrentMediaItem());
+            consumeLink();
             maybeRestore();
             updateMini();
             updatePlaying();

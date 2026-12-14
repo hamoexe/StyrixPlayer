@@ -276,9 +276,15 @@ public final class YtDownloads {
     /** A YouTube Music song to Music/StyrixPlayer, with the title, artist and cover from the list. */
     public static void start(Context ctx, String videoId, String title, String artist,
                              String thumbUrl) {
+        start(ctx, videoId, title, artist, thumbUrl, false);
+    }
+
+    /** {@code quiet}: no toasts (a whole playlist is queued with one message of its own). */
+    public static void start(Context ctx, String videoId, String title, String artist,
+                             String thumbUrl, boolean quiet) {
         final Context app = ctx.getApplicationContext();
         if (YtLocal.songIdFor(app, videoId) > 0) {
-            toast(app, "Already on your phone");
+            if (!quiet) toast(app, "Already on your phone");
             return;
         }
         if (submit(app, videoId, title, r -> {
@@ -290,7 +296,7 @@ public final class YtDownloads {
             return AudioDownloader.lastEmbedded ? "Saved to Music/StyrixPlayer"
                     : "Saved to Music/StyrixPlayer (tags only in the app)";
         }) != null) {
-            toast(app, "Downloading…");
+            if (!quiet) toast(app, "Downloading…");
         }
     }
 }

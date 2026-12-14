@@ -586,12 +586,38 @@ final class YtPage {
     private void onItemLongClick(int position, View anchor) {
         final YtItem item = items.get(position);
         if (!item.isSong()) {
+            if (item.browseId == null || item.browseId.startsWith("UC")
+                    || item.browseId.startsWith("radio:") || item.isHeader()) return;
             final String url = com.hamo.styrixplayer.yt.YtLinks.playlistUrl(item.browseId);
-            if (url == null) return;
             ThemedPopupMenu pp = new ThemedPopupMenu(anchor.getContext(), anchor);
-            pp.getMenu().add(0, 1, 0, "Share playlist");
+            pp.getMenu().add(0, 2, 0, "Download all");
+            if (url != null) pp.getMenu().add(0, 1, 1, "Share playlist");
             pp.setOnMenuItemClickListener(mi -> {
-                com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(), item.title + "\n" + url);
+                if (mi.getItemId() == 1 && url != null) {
+                    com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(), item.title + "\n" + url);
+                    return true;
+                }
+                final android.app.Activity act = YtLinkSheet.activityOf(anchor.getContext());
+                if (act == null) return true;
+                Toast.makeText(app, "Loading playlist\u2026", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        final List<com.hamo.styrixplayer.yt.YtTrack> tracks = new ArrayList<>();
+                        for (YtItem it : YtMusicApi.playlist(app, item.browseId)) {
+                            if (it.isSong()) tracks.add(it.track);
+                        }
+                        act.runOnUiThread(() -> {
+                            if (tracks.isEmpty()) {
+                                Toast.makeText(app, "No songs found here", Toast.LENGTH_SHORT).show();
+                            } else {
+                                YtLinkSheet.downloadAll(act, tracks);
+                            }
+                        });
+                    } catch (Exception e) {
+                        act.runOnUiThread(() -> Toast.makeText(app, "Couldn't load this playlist",
+                                Toast.LENGTH_LONG).show());
+                    }
+                }, "yt-dl-folder").start();
                 return true;
             });
             pp.show();
@@ -602,7 +628,17 @@ final class YtPage {
         pm.getMenu().add(0, 2, 1, "Add to queue");
         if (!local.containsKey(item.track.videoId)) pm.getMenu().add(0, 3, 2, "Download to phone");
         pm.getMenu().add(0, 4, 3, "Share");
+        final List<com.hamo.styrixplayer.yt.YtTrack> shown = new ArrayList<>();
+        if (!stack.isEmpty()) {
+            for (YtItem it : items) if (it.isSong()) shown.add(it.track);
+            if (shown.size() > 1) pm.getMenu().add(0, 5, 4, "Download all " + shown.size() + " songs");
+        }
         pm.setOnMenuItemClickListener(mi -> {
+            if (mi.getItemId() == 5) {
+                final android.app.Activity act = YtLinkSheet.activityOf(anchor.getContext());
+                if (act != null) YtLinkSheet.downloadAll(act, shown);
+                return true;
+            }
             if (mi.getItemId() == 4) {
                 com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(),
                         com.hamo.styrixplayer.yt.YtLinks.songText(item.track.title, item.track.artist,
