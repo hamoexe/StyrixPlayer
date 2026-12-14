@@ -462,55 +462,55 @@ public class PlaybackService extends MediaLibraryService {
     }
 
     // ----- Smooth speed -----
-    private static final long RAMP_MS = 1100;
-    private float rampFrom, rampTo;
-    private boolean rampPitchFollows;
-    private long rampStart, lastSpeedCall;
+    // The speed follows its target like a spring: it leaves fast, swings a little past and settles.
+    // It works on the ratio (the log of the speed), which is what the ear follows. A new target while
+    // it is moving (dragging the slider, or the slider's release call) just changes where it is heading,
+    // so nothing restarts or jumps.
+    private double spX, spV, spTarget;
+    private boolean spRunning, spPitchFollows;
+    private long spLast;
     private final Runnable rampStep = new Runnable() {
         @Override
         public void run() {
-            if (player == null) return;
-            final float sec = (android.os.SystemClock.uptimeMillis() - rampStart) / 1000f;
-            final boolean done = sec * 1000f >= RAMP_MS;
-            float sp = rampTo;
-            if (!done) {
-                // An under-damped spring: it leaves quickly, slightly passes the target and settles,
-                // like a turntable or tape machine changing speed. The mix is done on the ratio, since
-                // that is what the ear follows (a linear mix sounds uneven).
-                final double zeta = 0.62, w0 = 9.0;
-                final double wd = w0 * Math.sqrt(1 - zeta * zeta);
-                final double e = 1 - Math.exp(-zeta * w0 * sec)
-                        * (Math.cos(wd * sec) + zeta * w0 / wd * Math.sin(wd * sec));
-                sp = (float) (rampFrom * Math.pow(rampTo / rampFrom, e));
-                sp = Math.max(0.1f, sp);
+            if (player == null) {
+                spRunning = false;
+                return;
             }
-            player.setPlaybackParameters(new PlaybackParameters(sp, rampPitchFollows ? sp : 1f));
-            if (!done) handler.postDelayed(this, 30);
+            final long now = android.os.SystemClock.uptimeMillis();
+            final double dt = Math.min(0.05, Math.max(0.001, (now - spLast) / 1000.0));
+            spLast = now;
+            final double zeta = 0.62, w0 = 9.0;
+            final double acc = w0 * w0 * (spTarget - spX) - 2 * zeta * w0 * spV;
+            spV += acc * dt;
+            spX += spV * dt;
+            final boolean settled = Math.abs(spTarget - spX) < 0.0015 && Math.abs(spV) < 0.01;
+            final float sp = settled ? (float) Math.exp(spTarget) : Math.max(0.1f, (float) Math.exp(spX));
+            player.setPlaybackParameters(new PlaybackParameters(sp, spPitchFollows ? sp : 1f));
+            if (settled) spRunning = false;
+            else handler.postDelayed(this, 30);
         }
     };
 
-    /**
-     * Speed changes glide to the new value instead of jumping. Quick repeated calls (dragging the
-     * slider) and a paused player apply at once.
-     */
+    /** Speed changes spring to the new value instead of jumping. A paused player applies at once. */
     private void setParamsSmooth(PlaybackParameters target) {
         if (player == null) return;
-        handler.removeCallbacks(rampStep);
-        final long now = android.os.SystemClock.uptimeMillis();
-        final boolean dragging = now - lastSpeedCall < 250;
-        lastSpeedCall = now;
         final PlaybackParameters cur = player.getPlaybackParameters();
-        if (dragging || !player.isPlaying() || !Prefs.getBool(this, Prefs.SMOOTH_SPEED, true)
-                || Math.abs(cur.speed - target.speed) < 0.03f) {
+        spPitchFollows = !Prefs.getBool(this, Prefs.KEEP_PITCH, true);
+        if (!Prefs.getBool(this, Prefs.SMOOTH_SPEED, true) || (!spRunning && !player.isPlaying())
+                || (!spRunning && Math.abs(cur.speed - target.speed) < 0.01f)) {
+            handler.removeCallbacks(rampStep);
+            spRunning = false;
             player.setPlaybackParameters(target);
             return;
         }
-        rampFrom = cur.speed;
-        rampTo = target.speed;
-        rampPitchFollows = Math.abs(target.pitch - target.speed) < 0.001f && Math.abs(target.pitch - 1f) > 0.001f
-                || !Prefs.getBool(this, Prefs.KEEP_PITCH, true);
-        rampStart = now;
-        handler.post(rampStep);
+        spTarget = Math.log(Math.max(0.1f, target.speed));
+        if (!spRunning) {
+            spX = Math.log(Math.max(0.1f, cur.speed));
+            spV = 0;
+            spLast = android.os.SystemClock.uptimeMillis();
+            spRunning = true;
+            handler.post(rampStep);
+        }
     }
 
     /** One of: play, next, prev, fav, shuffle, repeat, fwd, back (anything else does nothing). */

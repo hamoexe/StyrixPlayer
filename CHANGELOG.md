@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.51.2
+- Fixed: smooth speed changes now work for big jumps too (for example 0.8x to 1x), not only small steps. Moving the speed slider, tapping it or pressing reset all glide the same way, and dragging stays smooth because the speed follows your finger like a spring.
+
 ## 1.51.1
 - Improved: smooth speed changes no longer feel linear. The speed now springs to the new value like a turntable: it leaves fast, swings a little past the target and settles, over about a second.
 
