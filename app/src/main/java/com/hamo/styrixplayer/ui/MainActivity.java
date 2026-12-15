@@ -298,11 +298,6 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                 (pos, anchor) -> SongActions.showMenu(this, anchor, favShown.get(pos),
                         controller, -1, this::resyncLibrary, () -> beginSelect(favAdapter, favShown.get(pos))));
         playlistAdapter = new PlaylistAdapter();
-        for (SongAdapter ad : new SongAdapter[]{songAdapter, favAdapter, plAdapter}) {
-            ad.setSelectionListener(n -> onSelection(ad, n));
-        }
-        selBar = new SelectionBar(this, findViewById(R.id.main_root), this::endSelect,
-                () -> { if (selAdapter != null) selAdapter.selectAll(); }, this::showBatchMenu);
 
         listSongs.setLayoutManager(new LinearLayoutManager(this));
         listSongs.setAdapter(songAdapter);
@@ -315,6 +310,11 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
                         controller, openPlaylistId, this::resyncLibrary, () -> beginSelect(plAdapter, plSongs.get(pos))));
         listPlSongs.setLayoutManager(new LinearLayoutManager(this));
         listPlSongs.setAdapter(plAdapter);
+        for (SongAdapter ad : new SongAdapter[]{songAdapter, favAdapter, plAdapter}) {
+            ad.setSelectionListener(n -> onSelection(ad, n));
+        }
+        selBar = new SelectionBar(this, findViewById(R.id.main_root), this::endSelect,
+                () -> { if (selAdapter != null) selAdapter.selectAll(); }, this::showBatchMenu);
         plPlay.setOnClickListener(v -> {
             if (!plSongs.isEmpty()) playList(plSongs, 0);
         });

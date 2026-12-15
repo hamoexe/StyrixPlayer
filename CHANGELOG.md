@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.1
+- Fixed: the app closed right after opening since 1.57.0. The selection feature was set up before the playlist list existed. Nothing else changed.
+
 ## 1.57.0
 - New: pick several songs at once. Long-press a song and choose Select multiple, then tap more songs (or All). The bar on top has actions for all of them: Play next, Add to queue, Add or remove favorites, Add to playlist, Remove from this playlist, Share (YouTube links) and Delete from device (one system confirmation for all). Works in Songs, Favorites and inside a playlist. Back or the X leaves selection.
 - Fixed: lyrics took very long to load after changing songs a few times. Lookups for songs you already skipped are now dropped instead of waiting in a queue, each lookup uses its own thread, and slow providers time out sooner (10 seconds).
