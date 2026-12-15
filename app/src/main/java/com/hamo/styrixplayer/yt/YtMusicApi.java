@@ -41,7 +41,7 @@ public final class YtMusicApi {
     private static final String ALBUMS_FILTER = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
     private static final String ARTISTS_FILTER = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
     private static final String PLAYLISTS_FILTER = "EgWKAQIoAWoMEA4QChADEAQQCRAF";
-    private static final int MAX_PAGES = 60;
+    private static final int MAX_PAGES = 150;
     private static final int STATION_PAGES = 4;
     private static final String RADIO_PREFIX = "radio:";
     private static final Pattern DURATION = Pattern.compile("^\\d{1,2}(:\\d{2}){1,2}$");
@@ -503,12 +503,15 @@ public final class YtMusicApi {
         // album pages leave the artist out of every row: it is only in the header
         String headArtist = browseId.startsWith("MPRE") ? headerArtist(res) : null;
         String lastToken = null;
+        int empty = 0;
         for (int page = 0; page < MAX_PAGES; page++) {
             List<YtItem> got = parseAll(res);
             out.addAll(got);
+            empty = got.isEmpty() ? empty + 1 : 0;
             String token = findToken(res);
-            // no token, the same token twice, or an empty page: the list has ended
-            if (token == null || token.equals(lastToken) || (page > 0 && got.isEmpty())) break;
+            // no token, the same token twice, or several empty pages in a row: the list has ended
+            // (one empty page can be a stretch of unavailable songs, so it does not stop a long list)
+            if (token == null || token.equals(lastToken) || empty >= 3) break;
             lastToken = token;
             res = browse(c, null, token);
         }

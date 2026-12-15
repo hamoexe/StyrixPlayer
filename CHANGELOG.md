@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.55.0
+- Improved: Download all now works as one background job for the whole playlist. It runs as a foreground service, so the system no longer stops it when you leave the app, and it carries on after the app is closed or the phone restarts.
+- Improved: one notification for the whole playlist ("12 of 512 · song name") with a progress bar and Pause and Cancel buttons, instead of one notification per song. When it ends you get a summary with the number saved, skipped and failed, and a Retry failed button.
+- Improved: songs that fail are tried again (up to 3 times), and if YouTube starts refusing several in a row the job waits a minute and goes on, instead of silently dropping the rest.
+- Fixed: very long playlists (500+ songs) were cut short while loading the list. A few empty pages in a row no longer end the list, and the page limit is higher. The confirm dialog now shows how many songs were found.
+
 ## 1.54.0
 - New: open YouTube links in StyrixPlayer. When someone sends you a youtu.be, youtube.com or music.youtube.com link, Android now offers StyrixPlayer next to YouTube. For a song you get Play now, Play next, Add to queue, Download to phone, or Open in YouTube. For a playlist you get Play all, Shuffle, Add all to queue, Download all, or Open in YouTube.
 - New: Download all. Long-press a playlist or album on the YouTube tab, or long-press a song inside an opened playlist, and choose Download all. The app asks once, skips songs you already have, and queues the rest one after another.

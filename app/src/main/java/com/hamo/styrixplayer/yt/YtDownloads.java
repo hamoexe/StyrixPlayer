@@ -273,6 +273,13 @@ public final class YtDownloads {
         });
     }
 
+    /** Tells the app a download finished, so the library list refreshes (used by playlist downloads). */
+    public static void fireDone() {
+        main.post(() -> {
+            for (Runnable r : listeners) r.run();
+        });
+    }
+
     /** A YouTube Music song to Music/StyrixPlayer, with the title, artist and cover from the list. */
     public static void start(Context ctx, String videoId, String title, String artist,
                              String thumbUrl) {

@@ -153,7 +153,7 @@ public final class YtLinkSheet {
                                     return;
                                 }
                                 if (which == 3) {
-                                    downloadAll(a, tracks);
+                                    downloadAll(a, "YouTube playlist", tracks);
                                     return;
                                 }
                                 final List<MediaItem> items = new ArrayList<>();
@@ -180,7 +180,7 @@ public final class YtLinkSheet {
     // ---------- download all ----------
 
     /** Asks once, then queues every song that is not on the phone yet. */
-    public static void downloadAll(final Activity a, final List<YtTrack> tracks) {
+    public static void downloadAll(final Activity a, final String listName, final List<YtTrack> tracks) {
         final Context app = a.getApplicationContext();
         new Thread(() -> {
             final Map<String, Song> local = YtLocal.match(app, tracks);
@@ -196,13 +196,13 @@ public final class YtLinkSheet {
                 }
                 new ThemedDialogBuilder(a)
                         .setTitle("Download " + todo.size() + " songs?")
-                        .setMessage((have > 0 ? have + " are already on your phone and are skipped. " : "")
-                                + "They are saved to Music/StyrixPlayer one after another.")
+                        .setMessage("Found " + tracks.size() + " songs in the list"
+                                + (have > 0 ? ", " + have + " already on your phone." : ".")
+                                + " They are saved to Music/StyrixPlayer one after another in the background, "
+                                + "with a single notification. Failed songs are retried.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Download", (d, w) -> {
-                            for (YtTrack t : todo) {
-                                YtDownloads.start(app, t.videoId, t.title, t.artist, t.thumbUrl, true);
-                            }
+                            com.hamo.styrixplayer.yt.BatchDownloadService.enqueue(app, listName, todo);
                             Toast.makeText(a, "Downloading " + todo.size() + " songs\u2026",
                                     Toast.LENGTH_SHORT).show();
                         })

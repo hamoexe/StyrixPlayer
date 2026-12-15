@@ -610,7 +610,7 @@ final class YtPage {
                             if (tracks.isEmpty()) {
                                 Toast.makeText(app, "No songs found here", Toast.LENGTH_SHORT).show();
                             } else {
-                                YtLinkSheet.downloadAll(act, tracks);
+                                YtLinkSheet.downloadAll(act, item.title, tracks);
                             }
                         });
                     } catch (Exception e) {
@@ -636,7 +636,7 @@ final class YtPage {
         pm.setOnMenuItemClickListener(mi -> {
             if (mi.getItemId() == 5) {
                 final android.app.Activity act = YtLinkSheet.activityOf(anchor.getContext());
-                if (act != null) YtLinkSheet.downloadAll(act, shown);
+                if (act != null) YtLinkSheet.downloadAll(act, stack.peek()[1], shown);
                 return true;
             }
             if (mi.getItemId() == 4) {
