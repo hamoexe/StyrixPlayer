@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.56.0
+- New: smart playlists at the top of Playlists that fill themselves: Most played, Played this week, Recently added, Never played and Forgotten favorites (favorites you have not played for 90 days). They update on their own and cannot be edited.
+- New: Keep playing in the background. The first time music plays, the app asks to run without battery limits, and Settings > Playback has a row for it (with a shortcut to Xiaomi's battery screen). Some phones close music apps after a while, which removed the notification and stopped the music.
+- Fixed: Skip silence was too eager and could cut quiet parts of songs. It now only skips gaps of 0.7 seconds or more that are really silent, and keeps a short bit of the quiet around the cut.
+- Fixed: speed changes sounded harsh. The speed is now changed on the audio track itself, so the sound is not restarted at every step of the glide.
+
 ## 1.55.0
 - Improved: Download all now works as one background job for the whole playlist. It runs as a foreground service, so the system no longer stops it when you leave the app, and it carries on after the app is closed or the phone restarts.
 - Improved: one notification for the whole playlist ("12 of 512 · song name") with a progress bar and Pause and Cancel buttons, instead of one notification per song. When it ends you get a summary with the number saved, skipped and failed, and a Retry failed button.

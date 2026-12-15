@@ -85,7 +85,7 @@ public final class SongActions {
         m.add(0, 2, 1, "Add to queue");
         m.add(0, 3, 2, fav ? "Remove from favorites" : "Add to favorites");
         m.add(0, 4, 3, "Add to playlist…");
-        if (playlistId >= 0) m.add(0, 5, 4, "Remove from this playlist");
+        if (playlistId >= 0 && !com.hamo.styrixplayer.data.SmartLists.is(playlistId)) m.add(0, 5, 4, "Remove from this playlist");
         m.add(0, 7, 5, "Share");
         if (com.hamo.styrixplayer.yt.YtLinks.get(a, song.id) != null) {
             m.add(0, 8, 6, "Pick another YouTube match\u2026");

@@ -6,7 +6,9 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.audio.TeeAudioProcessor;
 
@@ -34,10 +36,17 @@ public final class AudioRenderers extends DefaultRenderersFactory {
                 ? new AudioProcessor[]{gain, new EqProcessor(), new ReverbProcessor(),
                         new TeeAudioProcessor(SpectrumTap.get())}
                 : new AudioProcessor[]{gain, new EqProcessor(), new ReverbProcessor()};
+        // Skip silence, gentler than the default: only gaps of 0.7 s or more that are really quiet
+        // (about -50 dB), and a quarter second of the quiet is kept on each side so nothing sounds cut.
+        final SilenceSkippingAudioProcessor silence = new SilenceSkippingAudioProcessor(
+                700_000L, 250_000L, (short) 100);
+        // The speed is set on the audio track itself (Android 6+): the player no longer restarts its own
+        // time stretcher at every small step, which is what made fast speed changes sound harsh.
         return new DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(chain)
+                .setEnableAudioTrackPlaybackParams(true)
+                .setAudioProcessorChain(new DefaultAudioSink.DefaultAudioProcessorChain(
+                        chain, silence, new SonicAudioProcessor()))
                 .build();
     }
 }

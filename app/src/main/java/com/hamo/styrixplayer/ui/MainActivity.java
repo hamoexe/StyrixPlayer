@@ -221,6 +221,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             updateMini();
+            if (isPlaying) KeepAlive.maybeAsk(MainActivity.this);
         }
 
         @Override
@@ -1189,6 +1190,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         favAll.clear();
         favAll.addAll(Library.resolve(Db.get(this).favoriteIds()));
         playlists.clear();
+        playlists.addAll(com.hamo.styrixplayer.data.SmartLists.all(this));
         playlists.addAll(Db.get(this).playlists());
         playlistAdapter.notifyDataSetChanged();
         applyFilters();
@@ -1780,6 +1782,12 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         listPlSongs.scheduleLayoutAnimation();
     }
 
+    private List<Long> idsOf(long id) {
+        return com.hamo.styrixplayer.data.SmartLists.is(id)
+                ? com.hamo.styrixplayer.data.SmartLists.ids(this, id)
+                : Db.get(this).playlistSongIds(id);
+    }
+
     private void closePlaylist() {
         openPlaylistId = -1;
         title.setText(TAB_TITLES[2]);
@@ -1802,7 +1810,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         boolean open = openPlaylistId >= 0;
         if (open) {
             plSongs.clear();
-            plSongs.addAll(Library.resolve(Db.get(this).playlistSongIds(openPlaylistId)));
+            plSongs.addAll(Library.resolve(idsOf(openPlaylistId)));
             plAdapter.notifyDataSetChanged();
         }
         findViewById(R.id.pl_detail).setVisibility(open ? View.VISIBLE : View.GONE);
@@ -1810,17 +1818,18 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         findViewById(R.id.fab_new_playlist).setVisibility(open ? View.GONE : View.VISIBLE);
         plBack.setEnabled(open && tab == 2);
         if (open) {
-            emptyPlaylists.setText("No songs yet\nLong-press a song and choose Add to playlist");
+            emptyPlaylists.setText(com.hamo.styrixplayer.data.SmartLists.is(openPlaylistId)
+                    ? "Nothing here yet" : "No songs yet\nLong-press a song and choose Add to playlist");
             emptyPlaylists.setVisibility(plSongs.isEmpty() ? View.VISIBLE : View.GONE);
         } else {
-            emptyPlaylists.setText("No playlists yet\nTap + to create one");
-            emptyPlaylists.setVisibility(playlists.isEmpty() ? View.VISIBLE : View.GONE);
+            emptyPlaylists.setVisibility(View.GONE);
         }
         AmbientTheme.Palette now = AmbientTheme.active(this) ? AmbientTheme.current() : null;
         if (now != null) buttonPainter.onPalette(now);
     }
 
     private void promptPlaylistMenu(View anchor) {
+        if (com.hamo.styrixplayer.data.SmartLists.is(openPlaylistId)) return;
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Rename playlist");
         pm.getMenu().add(0, 2, 1, "Delete playlist");
@@ -1851,6 +1860,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     }
 
     private void showPlaylistMenu(View anchor, Db.Playlist p) {
+        if (com.hamo.styrixplayer.data.SmartLists.is(p.id)) return;
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Rename");
         pm.getMenu().add(0, 2, 1, "Delete");
@@ -1896,7 +1906,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
 
     /** Up to four covers of the playlist's songs as a 2 x 2 collage (one cover fills the tile). */
     private void bindCovers(PlaylistHolder h, Db.Playlist p) {
-        List<Long> ids = Db.get(this).playlistSongIds(p.id);
+        List<Long> ids = idsOf(p.id);
         List<Song> covers = new ArrayList<>();
         for (long id : ids) {
             for (Song s : allSongs) {
@@ -1932,7 +1942,8 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
             Db.Playlist p = playlists.get(position);
             h.name.setText(p.name);
             PlaylistStyle.applyColor(h.icon, PlaylistStyle.color(p.id));
-            h.count.setText(p.count + (p.count == 1 ? " song" : " songs"));
+            h.count.setText((com.hamo.styrixplayer.data.SmartLists.is(p.id) ? "Smart \u00b7 " : "")
+                    + p.count + (p.count == 1 ? " song" : " songs"));
             bindCovers(h, p);
             h.itemView.setOnClickListener(v -> openPlaylist(p.id));
             h.itemView.setOnLongClickListener(v -> {

@@ -23,7 +23,7 @@ public final class Db extends SQLiteOpenHelper {
         public final String name;
         public final int count;
 
-        Playlist(long id, String name, int count) {
+        public Playlist(long id, String name, int count) {
             this.id = id;
             this.name = name;
             this.count = count;
@@ -121,6 +121,22 @@ public final class Db extends SQLiteOpenHelper {
         v.put("duration_ms", durationMs);
         v.put("counted", counted ? 1 : 0);
         getWritableDatabase().insert("plays", null, v);
+    }
+
+    /** Per local song: {counted plays, time of the last play}. YouTube-only ids are left out. */
+    public Map<Long, long[]> playSummary() {
+        final Map<Long, long[]> out = new java.util.HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT song_id, SUM(counted), MAX(started_at) FROM plays GROUP BY song_id", null)) {
+            while (c.moveToNext()) {
+                try {
+                    out.put(Long.parseLong(c.getString(0)), new long[]{c.getLong(1), c.getLong(2)});
+                } catch (NumberFormatException ignored) {
+                    // not a local song
+                }
+            }
+        }
+        return out;
     }
 
     public void clearPlays() {

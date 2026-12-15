@@ -156,6 +156,23 @@ public class SettingsActivity extends BaseActivity {
 
         // ----- Playback -----
         addSection("Playback");
+        {
+            final View kaRow = inflateRow("Keep playing in the background",
+                    "Some phones close music apps after a while and the music stops. Allow the app to run without "
+                            + "battery limits to stop that." + (KeepAlive.isXiaomi()
+                            ? " On Xiaomi also set Battery saver to No restrictions and turn on Autostart." : ""));
+            keepValue = kaRow.findViewById(R.id.row_value);
+            keepValue.setVisibility(View.VISIBLE);
+            keepValue.setText(KeepAlive.allowed(this) ? "Allowed" : "Limited");
+            kaRow.setOnClickListener(v -> {
+                if (KeepAlive.isXiaomi() && KeepAlive.allowed(this)) KeepAlive.openXiaomi(this);
+                else KeepAlive.openSystem(this);
+            });
+            kaRow.setOnLongClickListener(v -> {
+                KeepAlive.openXiaomi(this);
+                return true;
+            });
+        }
         addSwitch("No interruptions",
                 "Other apps and notifications never pause the music, and it plays over anything. "
                         + "It still pauses when the headphones it plays on are taken out and continues when the same ones "
@@ -663,8 +680,11 @@ public class SettingsActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (ytValue != null) updateYtRows();
+        if (keepValue != null) keepValue.setText(KeepAlive.allowed(this) ? "Allowed" : "Limited");
         syncLocalLyricsSwitch();
     }
+
+    private TextView keepValue;
 
     private void updateYtRows() {
         ytValue.setText(ytLabel());
