@@ -87,13 +87,13 @@ public final class KeepAlive {
         if (a.isFinishing() || a.isDestroyed()) return;
         if (allowed(a) || Prefs.getBool(a, ASKED, false)) return;
         Prefs.setBool(a, ASKED, true);
-        final ThemedDialogBuilder b = new ThemedDialogBuilder(a)
-                .setTitle("Keep the music going")
-                .setMessage("Some phones close music apps in the background after a while. The notification "
-                        + "disappears and the music stops. Allow StyrixPlayer to run without battery limits "
-                        + "so that does not happen. You can change this later in Settings.")
-                .setNegativeButton("Not now", null)
-                .setPositiveButton("Allow", (d, w) -> openSystem(a));
+        final ThemedDialogBuilder b = new ThemedDialogBuilder(a);
+        b.setTitle("Keep the music going");
+        b.setMessage("Some phones close music apps in the background after a while. The notification "
+                + "disappears and the music stops. Allow StyrixPlayer to run without battery limits "
+                + "so that does not happen. You can change this later in Settings.");
+        b.setNegativeButton("Not now", null);
+        b.setPositiveButton("Allow", (d, w) -> openSystem(a));
         if (isXiaomi()) b.setNeutralButton("Xiaomi settings", (d, w) -> openXiaomi(a));
         b.show();
     }
