@@ -179,36 +179,59 @@ public final class YtLinkSheet {
 
     // ---------- download all ----------
 
-    /** Asks once, then queues every song that is not on the phone yet. */
+    /**
+     * Asks once, then queues the songs. A song only counts as "already there" when this exact YouTube video was
+     * saved before. Songs that merely look the same (same title and artist, a similar length, brackets such as
+     * "(Slowed)" ignored) are shown as a separate count, and you choose whether to skip them or get them anyway.
+     */
     public static void downloadAll(final Activity a, final String listName, final List<YtTrack> tracks) {
         final Context app = a.getApplicationContext();
         new Thread(() -> {
             final Map<String, Song> local = YtLocal.match(app, tracks);
-            final List<YtTrack> todo = new ArrayList<>();
-            for (YtTrack t : tracks) if (!local.containsKey(t.videoId)) todo.add(t);
-            final int have = tracks.size() - todo.size();
+            final List<YtTrack> fresh = new ArrayList<>();    // not on the phone, not even a lookalike
+            final List<YtTrack> lookalike = new ArrayList<>();
+            int exact = 0;
+            for (YtTrack t : tracks) {
+                if (YtLocal.songIdFor(app, t.videoId) > 0) exact++;
+                else if (local.containsKey(t.videoId)) lookalike.add(t);
+                else fresh.add(t);
+            }
+            final int exactHave = exact;
+            final List<YtTrack> all = new ArrayList<>(fresh);
+            all.addAll(lookalike);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
-                if (todo.isEmpty()) {
+                if (all.isEmpty()) {
                     Toast.makeText(a, "All " + tracks.size() + " songs are already on your phone",
                             Toast.LENGTH_LONG).show();
                     return;
                 }
-                new ThemedDialogBuilder(a)
-                        .setTitle("Download " + todo.size() + " songs?")
-                        .setMessage("Found " + tracks.size() + " songs in the list"
-                                + (have > 0 ? ", " + have + " already on your phone." : ".")
-                                + " They are saved to Music/StyrixPlayer one after another in the background, "
-                                + "with a single notification. Failed songs are retried.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Download", (d, w) -> {
-                            com.hamo.styrixplayer.yt.BatchDownloadService.enqueue(app, listName, todo);
-                            Toast.makeText(a, "Downloading " + todo.size() + " songs\u2026",
-                                    Toast.LENGTH_SHORT).show();
-                        })
-                        .show();
+                final String body = "Found " + tracks.size() + " songs in the list"
+                        + (exactHave > 0 ? ", " + exactHave + " already saved from this exact video" : "")
+                        + (lookalike.isEmpty() ? "." : ". " + lookalike.size()
+                        + " more look like songs you already have (same title and artist).")
+                        + " They are saved to Music/StyrixPlayer one after another in the background, "
+                        + "with a single notification. Failed songs are retried.";
+                final ThemedDialogBuilder b = new ThemedDialogBuilder(a);
+                b.setNegativeButton("Cancel", null);
+                if (lookalike.isEmpty() || fresh.isEmpty()) {
+                    final List<YtTrack> list = lookalike.isEmpty() ? fresh : all;
+                    b.setTitle("Download " + list.size() + " songs?").setMessage(body)
+                            .setPositiveButton("Download", (d, w) -> start(a, app, listName, list));
+                } else {
+                    b.setTitle("Download " + all.size() + " songs?").setMessage(body)
+                            .setPositiveButton("All " + all.size(), (d, w) -> start(a, app, listName, all))
+                            .setNeutralButton("Only new (" + fresh.size() + ")",
+                                    (d, w) -> start(a, app, listName, fresh));
+                }
+                b.show();
             });
         }, "yt-dl-all").start();
+    }
+
+    private static void start(Activity a, Context app, String listName, List<YtTrack> list) {
+        com.hamo.styrixplayer.yt.BatchDownloadService.enqueue(app, listName, list);
+        Toast.makeText(a, "Downloading " + list.size() + " songs\u2026", Toast.LENGTH_SHORT).show();
     }
 
     private static String time(long ms) {

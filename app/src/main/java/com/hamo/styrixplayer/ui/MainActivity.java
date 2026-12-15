@@ -133,6 +133,15 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private final List<Song> plSongs = new ArrayList<>();
     private SongAdapter plAdapter;
     private RecyclerView listPlSongs;
+    // picking several songs at once
+    @Nullable private SongAdapter selAdapter;
+    private SelectionBar selBar;
+    private final OnBackPressedCallback selBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            endSelect();
+        }
+    };
     private com.google.android.material.button.MaterialButton plPlay, plShuffle;
     private final OnBackPressedCallback plBack = new OnBackPressedCallback(false) {
         @Override
@@ -283,12 +292,17 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         songAdapter = new SongAdapter(songsShown,
                 pos -> playList(songsShown, pos),
                 (pos, anchor) -> SongActions.showMenu(this, anchor, songsShown.get(pos),
-                        controller, -1, this::resyncLibrary));
+                        controller, -1, this::resyncLibrary, () -> beginSelect(songAdapter, songsShown.get(pos))));
         favAdapter = new SongAdapter(favShown,
                 pos -> playList(favShown, pos),
                 (pos, anchor) -> SongActions.showMenu(this, anchor, favShown.get(pos),
-                        controller, -1, this::resyncLibrary));
+                        controller, -1, this::resyncLibrary, () -> beginSelect(favAdapter, favShown.get(pos))));
         playlistAdapter = new PlaylistAdapter();
+        for (SongAdapter ad : new SongAdapter[]{songAdapter, favAdapter, plAdapter}) {
+            ad.setSelectionListener(n -> onSelection(ad, n));
+        }
+        selBar = new SelectionBar(this, findViewById(R.id.main_root), this::endSelect,
+                () -> { if (selAdapter != null) selAdapter.selectAll(); }, this::showBatchMenu);
 
         listSongs.setLayoutManager(new LinearLayoutManager(this));
         listSongs.setAdapter(songAdapter);
@@ -298,7 +312,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         plAdapter = new SongAdapter(plSongs,
                 pos -> playList(plSongs, pos),
                 (pos, anchor) -> SongActions.showMenu(this, anchor, plSongs.get(pos),
-                        controller, openPlaylistId, this::resyncLibrary));
+                        controller, openPlaylistId, this::resyncLibrary, () -> beginSelect(plAdapter, plSongs.get(pos))));
         listPlSongs.setLayoutManager(new LinearLayoutManager(this));
         listPlSongs.setAdapter(plAdapter);
         plPlay.setOnClickListener(v -> {
@@ -416,6 +430,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         getOnBackPressedDispatcher().addCallback(this, plBack);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         getOnBackPressedDispatcher().addCallback(this, sheetBack);
+        getOnBackPressedDispatcher().addCallback(this, selBack);
         if (getIntent().getBooleanExtra(EXTRA_OPEN_LYRICS, false)) {
             getSharedPreferences("player", MODE_PRIVATE).edit().putBoolean("lyrics_open", true).apply();
         }
@@ -1449,6 +1464,7 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     // ---------- tabs + search ----------
 
     private void showTab(int t) {
+        endSelect();
         tab = t;
         if (t == 0) showLibrarySongs();   // songs saved or edited since the list was built
         if (AmbientTheme.active(this)) buttonPainter.onPalette(AmbientTheme.current());   // buttons never keep an old cover's colour
@@ -1769,6 +1785,91 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         }
         int p = (int) (1000L * Math.max(0, controller.getCurrentPosition()) / duration);
         miniProgress.setProgress(Math.min(p, 1000));
+    }
+
+    // ---------- picking several songs ----------
+
+    private void beginSelect(SongAdapter ad, Song first) {
+        if (selAdapter != null && selAdapter != ad) selAdapter.stopSelection();
+        selAdapter = ad;
+        ad.startSelection(first);
+    }
+
+    private void endSelect() {
+        if (selAdapter != null) selAdapter.stopSelection();
+    }
+
+    private void onSelection(SongAdapter ad, int count) {
+        if (ad != selAdapter) return;
+        if (count == 0 && !ad.isSelecting()) {
+            selBar.hide();
+            selBack.setEnabled(false);
+            selAdapter = null;
+        } else {
+            selBar.setCount(count);
+            selBar.show();
+            selBack.setEnabled(true);
+        }
+    }
+
+    private void showBatchMenu(View anchor) {
+        final SongAdapter ad = selAdapter;
+        if (ad == null) return;
+        final List<Song> picked = ad.selectedSongs();
+        if (picked.isEmpty()) return;
+        final boolean inPlaylist = ad == plAdapter && openPlaylistId >= 0
+                && !com.hamo.styrixplayer.data.SmartLists.is(openPlaylistId);
+        final long plId = openPlaylistId;
+        boolean allFav = true;
+        for (Song s : picked) if (!Db.get(this).isFavorite(s.id)) allFav = false;
+        ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "Play next");
+        pm.getMenu().add(0, 2, 1, "Add to queue");
+        pm.getMenu().add(0, 3, 2, allFav ? "Remove from favorites" : "Add to favorites");
+        pm.getMenu().add(0, 4, 3, "Add to playlist\u2026");
+        if (inPlaylist) pm.getMenu().add(0, 5, 4, "Remove from this playlist");
+        pm.getMenu().add(0, 7, 5, "Share");
+        pm.getMenu().add(0, 6, 6, "Delete from device");
+        pm.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    SongActions.queueMany(this, controller, picked, true);
+                    endSelect();
+                    break;
+                case 2:
+                    SongActions.queueMany(this, controller, picked, false);
+                    endSelect();
+                    break;
+                case 3:
+                    SongActions.favoriteMany(this, picked, this::refreshData);
+                    endSelect();
+                    break;
+                case 4: {
+                    final List<Long> ids = new ArrayList<>();
+                    for (Song s : picked) ids.add(s.id);
+                    SongActions.addToPlaylistDialog(this, ids, this::refreshData);
+                    endSelect();
+                    break;
+                }
+                case 5:
+                    SongActions.removeFromPlaylistMany(this, plId, picked, this::refreshData);
+                    endSelect();
+                    break;
+                case 7:
+                    SongActions.shareMany(this, picked);
+                    break;
+                case 6:
+                    SongActions.confirmDeleteMany(this, picked, controller, () -> {
+                        endSelect();
+                        resyncLibrary();
+                    });
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        });
+        pm.show();
     }
 
     // ---------- playlists ----------

@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.0
+- New: pick several songs at once. Long-press a song and choose Select multiple, then tap more songs (or All). The bar on top has actions for all of them: Play next, Add to queue, Add or remove favorites, Add to playlist, Remove from this playlist, Share (YouTube links) and Delete from device (one system confirmation for all). Works in Songs, Favorites and inside a playlist. Back or the X leaves selection.
+- Fixed: lyrics took very long to load after changing songs a few times. Lookups for songs you already skipped are now dropped instead of waiting in a queue, each lookup uses its own thread, and slow providers time out sooner (10 seconds).
+- Fixed: backing vocals in brackets are now pulled out of the line wherever they are, not only at the end: "'Ducada ('ducada), no pai" shows the main text with ("'ducada") hanging under it. Commas and other punctuation next to the brackets no longer stop it, and curly quotes, ellipses and non-breaking spaces are handled.
+- Fixed: Download all treated songs with the same title and artist as already on your phone, so extra versions of a song were skipped. Now only the exact same YouTube video counts as saved. If some songs only look like ones you have, you choose: download all, or only the new ones. Downloads on older Android versions no longer overwrite a file with the same name.
+
 ## 1.56.0
 - New: smart playlists at the top of Playlists that fill themselves: Most played, Played this week, Recently added, Never played and Forgotten favorites (favorites you have not played for 90 days). They update on their own and cannot be edited.
 - New: Keep playing in the background. The first time music plays, the app asks to run without battery limits, and Settings > Playback has a row for it (with a shortcut to Xiaomi's battery screen). Some phones close music apps after a while, which removed the notification and stopped the music.

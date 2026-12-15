@@ -135,9 +135,32 @@ public final class LyricsRepo {
         return load(c, songId, candidates(song), !song.tags.isEmpty(), speed, durationMs, force, provider, song);
     }
 
+    /**
+     * The song the player screen wants lyrics for right now. A lookup for any other song stops at its next
+     * network call, so quick song changes do not leave a queue of slow lookups in front of the new one.
+     */
+    public static volatile long wanted = Long.MIN_VALUE;
+    private static final ThreadLocal<Long> LOOKING_FOR = new ThreadLocal<>();
+
+    private static boolean stale() {
+        final Long mine = LOOKING_FOR.get();
+        return mine != null && wanted != Long.MIN_VALUE && wanted != mine;
+    }
+
     private static Lyrics load(Context c, long songId, List<Cand> cands, boolean relaxed,
                                boolean speed, long durationMs, boolean force, String provider,
                                @Nullable Song song) {
+        LOOKING_FOR.set(songId);
+        try {
+            return loadNow(c, songId, cands, relaxed, speed, durationMs, force, provider, song);
+        } finally {
+            LOOKING_FOR.remove();
+        }
+    }
+
+    private static Lyrics loadNow(Context c, long songId, List<Cand> cands, boolean relaxed,
+                                  boolean speed, long durationMs, boolean force, String provider,
+                                  @Nullable Song song) {
         Db db = Db.get(c);
         Db.LyricsRow row = db.getLyrics(songId);
         if (row != null && row.custom) return fromRow(row);   // your own version always wins
@@ -156,8 +179,11 @@ public final class LyricsRepo {
                 if (lr.text != null) f = localFound(lr.text);
             }
             StringBuilder errors = new StringBuilder();
+            final long started = System.currentTimeMillis();
             for (Cand cand : cands) {
                 if (f != null) break;
+                if (stale()) return null;
+                if (System.currentTimeMillis() - started > 30000) break;   // do not keep trying all night
                 try {
                     f = fetch(cand, durationMs, relaxed, speed, provider);
                 } catch (IOException e) {
@@ -167,12 +193,14 @@ public final class LyricsRepo {
                 if (f != null) break;
             }
             if (f == null && errors.length() > 0) throw new IOException(errors.toString());
+            if (stale()) return null;
             f = markInstrumental(f);
             if (f == null) db.putLyrics(songId, null, null, false);
             else db.putLyrics(songId, f.synced, f.plain, f.instrumental);
             return fromRow(db.getLyrics(songId));
         } catch (IOException | RuntimeException e) {
             // network trouble: show the old copy if we have one, but don't cache the failure
+            if (stale()) return null;
             if (row != null) return fromRow(row);
             return Lyrics.error(e.getMessage());
         }
@@ -1370,11 +1398,12 @@ public final class LyricsRepo {
 
     @Nullable
     private static String httpUrl(String url, int readTimeoutMs, @Nullable String referer) throws IOException {
+        if (stale()) throw new IOException("cancelled");
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         try {
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(readTimeoutMs);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(Math.min(readTimeoutMs, 10000));
             boolean lrclibRequest = url.startsWith(BASE) || url.startsWith(STYRICS);
             if (lrclibRequest) {
                 conn.setRequestProperty("User-Agent", USER_AGENT);

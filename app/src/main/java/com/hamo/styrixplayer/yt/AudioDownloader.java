@@ -151,6 +151,11 @@ public final class AudioDownloader {
                     Environment.DIRECTORY_MUSIC), FOLDER);
             if (!dir.exists() && !dir.mkdirs()) throw new IOException("Couldn't create " + dir);
             legacyFile = new File(dir, name);
+            for (int n = 2; legacyFile.exists() && n < 500; n++) {   // never overwrite another copy
+                final int dot = name.lastIndexOf('.');
+                legacyFile = new File(dir, dot > 0 ? name.substring(0, dot) + " (" + n + ")" + name.substring(dot)
+                        : name + " (" + n + ")");
+            }
             uri = Uri.fromFile(legacyFile);
         }
 

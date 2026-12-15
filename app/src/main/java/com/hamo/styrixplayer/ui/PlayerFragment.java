@@ -135,7 +135,8 @@ public class PlayerFragment extends Fragment {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     /** Lyrics lookups hit the network, so they get their own thread (art decoding must not wait). */
-    private final ExecutorService lyricsIo = Executors.newSingleThreadExecutor();
+    // not one thread: a slow lookup for an old song must never hold up the lookup for the current one
+    private final ExecutorService lyricsIo = Executors.newCachedThreadPool();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private ListenableFuture<MediaController> controllerFuture;
@@ -834,7 +835,9 @@ public class PlayerFragment extends Fragment {
 
         lyricsView.showLoading();
         final Context app = getApplicationContext();
+        LyricsRepo.wanted = songId;
         lyricsIo.execute(() -> {
+            if (!id.equals(lyricsForId)) return;   // the song changed while this waited
             final Song sg = Library.get(songId);
             final String provider = prefs.getString("lyrics_provider", "auto");
             final Lyrics result = sg != null

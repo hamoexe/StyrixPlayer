@@ -245,6 +245,7 @@ public class PlaybackService extends MediaLibraryService {
         long d = sg != null ? sg.durationMs : player.getDuration();
         final long durMs = d == C.TIME_UNSET || d < 0 ? 0 : d;
         final android.content.Context app = getApplicationContext();
+        com.hamo.styrixplayer.lyrics.LyricsRepo.wanted = songId;
         lyricsExec.execute(() -> {
             com.hamo.styrixplayer.lyrics.Lyrics l;
             try {

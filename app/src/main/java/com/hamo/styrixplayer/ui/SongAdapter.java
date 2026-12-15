@@ -33,6 +33,81 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
     private final OnSongClick listener;
     private final OnSongLongClick longListener;
 
+    public interface SelectionListener {
+        void onSelectionChanged(int count);
+    }
+
+    private boolean selecting;
+    private final java.util.LinkedHashSet<Long> selected = new java.util.LinkedHashSet<>();
+    @Nullable private SelectionListener selListener;
+
+    public void setSelectionListener(@Nullable SelectionListener l) {
+        selListener = l;
+    }
+
+    public boolean isSelecting() {
+        return selecting;
+    }
+
+    public void startSelection(Song first) {
+        selecting = true;
+        selected.clear();
+        selected.add(first.id);
+        notifyDataSetChanged();
+        if (selListener != null) selListener.onSelectionChanged(selected.size());
+    }
+
+    public void stopSelection() {
+        if (!selecting) return;
+        selecting = false;
+        selected.clear();
+        notifyDataSetChanged();
+        if (selListener != null) selListener.onSelectionChanged(0);
+    }
+
+    public void selectAll() {
+        if (!selecting) return;
+        for (Song s : songs) selected.add(s.id);
+        notifyDataSetChanged();
+        if (selListener != null) selListener.onSelectionChanged(selected.size());
+    }
+
+    /** The picked songs, in list order. */
+    public List<Song> selectedSongs() {
+        final List<Song> out = new java.util.ArrayList<>();
+        for (Song s : songs) if (selected.contains(s.id)) out.add(s);
+        return out;
+    }
+
+    private void toggle(int pos) {
+        final long id = songs.get(pos).id;
+        if (!selected.remove(id)) selected.add(id);
+        if (selected.isEmpty()) {
+            stopSelection();
+            return;
+        }
+        notifyItemChanged(pos);
+        if (selListener != null) selListener.onSelectionChanged(selected.size());
+    }
+
+    /** A round check on top of the cover of a picked song. */
+    private android.graphics.drawable.Drawable checkMark(View v) {
+        final float d = v.getResources().getDisplayMetrics().density;
+        final int accent = liveAccent(v);
+        final android.graphics.drawable.GradientDrawable disc = new android.graphics.drawable.GradientDrawable();
+        disc.setColor((accent & 0x00FFFFFF) | (0xD8 << 24));
+        disc.setCornerRadius(14 * d);
+        final android.graphics.drawable.Drawable tick = androidx.core.content.ContextCompat
+                .getDrawable(v.getContext(), R.drawable.ic_check).mutate();
+        androidx.core.graphics.drawable.DrawableCompat.setTint(tick, MaterialColors.getColor(v,
+                com.google.android.material.R.attr.colorOnPrimary, android.graphics.Color.WHITE));
+        final android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{disc, tick});
+        ld.setLayerSize(1, (int) (28 * d), (int) (28 * d));
+        ld.setLayerGravity(1, android.view.Gravity.CENTER);
+        return ld;
+    }
+
     @Nullable private String playingId;
     private boolean colorsReady;
     private java.util.Set<Long> videoIds;
@@ -118,15 +193,16 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
     public void onBindViewHolder(@NonNull Holder h, int position) {
         Song s = songs.get(position);
         boolean playing = String.valueOf(s.id).equals(playingId);
+        final boolean picked = selecting && selected.contains(s.id);
 
         h.title.setText(s.cleanTitle);
         // colours are read live at every bind: rows inflated at different moments used to keep whatever
         // palette was active then, so neighbouring rows ended up in different colours
         final int accent = liveAccent(h.itemView);
-        h.title.setTextColor(playing ? accent : MaterialColors.getColor(h.itemView,
+        h.title.setTextColor(playing || picked ? accent : MaterialColors.getColor(h.itemView,
                 com.google.android.material.R.attr.colorOnSurface, normalColor));
         // the playing row gets a real color wash (primary container follows the cover live)
-        if (playing) h.itemView.setBackground(wash(h.itemView));
+        if (playing || picked) h.itemView.setBackground(wash(h.itemView));
         else h.itemView.setBackgroundResource(R.drawable.bg_song_row);
         h.title.setTypeface(Typeface.create("sans-serif-medium", playing ? Typeface.BOLD : Typeface.NORMAL));
 
@@ -148,10 +224,13 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         }
         h.duration.setText(formatTime(s.durationMs));
         ArtLoader.load(h.itemView.getContext(), s, h.art, 144);
+        h.art.setForeground(picked ? checkMark(h.itemView) : null);
 
         h.itemView.setOnClickListener(v -> {
             int pos = h.getBindingAdapterPosition();
-            if (pos != RecyclerView.NO_POSITION) listener.onClick(pos);
+            if (pos == RecyclerView.NO_POSITION) return;
+            if (selecting) toggle(pos);
+            else listener.onClick(pos);
         });
         h.itemView.setOnTouchListener((v, ev) -> {
             if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) ThemedPopupMenu.rememberTouch(ev);
@@ -160,6 +239,10 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.Holder> {
         h.itemView.setOnLongClickListener(v -> {
             int pos = h.getBindingAdapterPosition();
             if (pos == RecyclerView.NO_POSITION) return false;
+            if (selecting) {
+                toggle(pos);
+                return true;
+            }
             longListener.onLongClick(pos, v);
             return true;
         });

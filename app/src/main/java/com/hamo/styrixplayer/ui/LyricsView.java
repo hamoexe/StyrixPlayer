@@ -753,55 +753,124 @@ public class LyricsView extends ViewGroup {
     }
 
     private static final long BG_REACH_MS = 12000L;
-    private static final Pattern INLINE_BG = Pattern.compile("^(.*\\S)\\s+(\\([^()]+\\)[\\p{Punct}\\s]*)$",
-            Pattern.DOTALL);
+    private static boolean blank(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    private static boolean punct(char c) {
+        final int t = Character.getType(c);
+        return t == Character.OTHER_PUNCTUATION || t == Character.END_PUNCTUATION
+                || t == Character.FINAL_QUOTE_PUNCTUATION;
+    }
+
+    /** The outermost "(...)" groups of a line as {start, end exclusive}. Empty brackets and stray ones are skipped. */
+    private static List<int[]> bracketGroups(String t) {
+        final List<int[]> out = new ArrayList<>();
+        int depth = 0, from = -1;
+        for (int i = 0; i < t.length(); i++) {
+            final char c = t.charAt(i);
+            if (c == '(' || c == '\uFF08') {
+                if (depth == 0) from = i;
+                depth++;
+            } else if ((c == ')' || c == '\uFF09') && depth > 0) {
+                depth--;
+                if (depth == 0) {
+                    boolean letters = false;
+                    for (int k = from + 1; k < i; k++) if (Character.isLetterOrDigit(t.charAt(k))) letters = true;
+                    if (letters) out.add(new int[]{from, i + 1});
+                }
+            }
+        }
+        return out;
+    }
 
     /**
-     * Many sources put the backing vocal inside the line: "Promise I'll be kind (no)". Cut such a line in
-     * two, the main part and a "(no)" line that follows it, so the backing part can hang under the line.
-     * Word timing is kept: each word goes with the part it belongs to.
+     * Many sources put the backing vocal inside the line: "Promise I'll be kind (no)", or in the middle:
+     * "'Ducada ('ducada), no pai da acelerada". Take every "(...)" out of the line and give it a line of its
+     * own right after it, so it can hang under the main line. The main text loses the brackets and keeps its
+     * commas. Word timing is kept: each word goes with the part it belongs to.
      */
     static List<LrcParser.Line> splitInlineBacking(List<LrcParser.Line> in) {
         final List<LrcParser.Line> out = new ArrayList<>(in.size() + 8);
         for (int i = 0; i < in.size(); i++) {
             final LrcParser.Line l = in.get(i);
-            final Matcher m = INLINE_BG.matcher(l.text);
-            if (l.text.isEmpty() || isBackground(l.text) || !m.matches()) {
+            final String text = l.text;
+            if (text.isEmpty() || isBackground(text)) {
                 out.add(l);
                 continue;
             }
-            final int cut = m.start(2);                     // where "(…)" starts in the original text
-            final String main = l.text.substring(0, m.end(1));
-            final String back = l.text.substring(cut);
+            final List<int[]> groups = bracketGroups(text);
             final long nextT = i + 1 < in.size() ? in.get(i + 1).timeMs : Long.MAX_VALUE;
-            long backT;
-            LrcParser.Syl[] mainSyl = null, backSyl = null;
-            if (l.syl != null && l.syl.length > 0) {
-                final List<LrcParser.Syl> a = new ArrayList<>(), b = new ArrayList<>();
+            if (groups.isEmpty() || groups.size() > 3 || (nextT != Long.MAX_VALUE && nextT - l.timeMs < 600)) {
+                out.add(l);
+                continue;
+            }
+            final int n = text.length();
+            final boolean[] keep = new boolean[n];
+            java.util.Arrays.fill(keep, true);
+            for (int[] g : groups) for (int k = g[0]; k < g[1]; k++) keep[k] = false;
+            for (int[] g : groups) {
+                final int a = g[0], b = g[1];
+                final boolean nextBlank = b >= n || blank(text.charAt(b)) || punct(text.charAt(b));
+                boolean before = false;
+                for (int k = 0; k < a; k++) if (keep[k]) before = true;
+                if (before && a > 0 && keep[a - 1] && blank(text.charAt(a - 1)) && nextBlank) {
+                    keep[a - 1] = false;
+                } else if (!before) {
+                    for (int k = b; k < n && blank(text.charAt(k)); k++) keep[k] = false;
+                }
+            }
+            for (int k = 0; k < n && (!keep[k] || blank(text.charAt(k))); k++) keep[k] = false;
+            for (int k = n - 1; k >= 0 && (!keep[k] || blank(text.charAt(k))); k--) keep[k] = false;
+            final int[] pre = new int[n + 1];                 // kept characters before each position
+            final StringBuilder mb = new StringBuilder();
+            boolean words = false;
+            for (int k = 0; k < n; k++) {
+                pre[k + 1] = pre[k] + (keep[k] ? 1 : 0);
+                if (keep[k]) {
+                    mb.append(text.charAt(k));
+                    if (Character.isLetterOrDigit(text.charAt(k))) words = true;
+                }
+            }
+            if (!words) {                                      // nothing but the brackets and some punctuation
+                out.add(l);
+                continue;
+            }
+            final String main = mb.toString();
+            final List<LrcParser.Syl> mainSyl = new ArrayList<>();
+            final List<List<LrcParser.Syl>> backSyl = new ArrayList<>();
+            for (int g = 0; g < groups.size(); g++) backSyl.add(new ArrayList<LrcParser.Syl>());
+            if (l.syl != null) {
                 for (LrcParser.Syl y : l.syl) {
-                    if (y.start >= cut) {
-                        b.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start - cut, Math.min(y.end, l.text.length()) - cut));
-                    } else {
-                        a.add(new LrcParser.Syl(y.timeMs, y.durMs, y.start, Math.min(y.end, main.length())));
+                    final int end = Math.min(y.end, n);
+                    int f = Math.max(0, y.start);
+                    while (f < end && blank(text.charAt(f))) f++;
+                    int gi = -1;
+                    for (int g = 0; g < groups.size(); g++) if (f >= groups.get(g)[0] && f < groups.get(g)[1]) gi = g;
+                    if (gi >= 0) {
+                        final int a = groups.get(gi)[0], b = groups.get(gi)[1];
+                        backSyl.get(gi).add(new LrcParser.Syl(y.timeMs, y.durMs, Math.max(0, y.start - a),
+                                Math.min(end, b) - a));
+                    } else if (pre[end] > pre[Math.max(0, y.start)]) {
+                        mainSyl.add(new LrcParser.Syl(y.timeMs, y.durMs, pre[Math.max(0, y.start)], pre[end]));
                     }
                 }
-                if (a.isEmpty() || b.isEmpty()) {
-                    out.add(l);
-                    continue;
-                }
-                mainSyl = a.toArray(new LrcParser.Syl[0]);
-                backSyl = b.toArray(new LrcParser.Syl[0]);
-                backT = backSyl[0].timeMs;
-            } else {
-                final long span = Math.min(nextT - l.timeMs, 2500L + l.text.length() * 90L);
-                backT = l.timeMs + Math.round(span * (main.length() / (double) l.text.length()));
             }
-            if (backT <= l.timeMs + 200 || backT >= nextT) {   // no room for a separate line
-                out.add(l);
-                continue;
+            final long span = nextT == Long.MAX_VALUE ? 2500L + n * 90L : Math.min(nextT - l.timeMs, 2500L + n * 90L);
+            out.add(new LrcParser.Line(l.timeMs, main,
+                    mainSyl.isEmpty() ? null : mainSyl.toArray(new LrcParser.Syl[0])));
+            long last = l.timeMs;
+            for (int g = 0; g < groups.size(); g++) {
+                final int[] gr = groups.get(g);
+                final List<LrcParser.Syl> bs = backSyl.get(g);
+                long t = !bs.isEmpty() ? bs.get(0).timeMs
+                        : l.timeMs + Math.round(span * (gr[0] / (double) n));
+                t = Math.max(t, Math.max(l.timeMs + 60, last + 1));
+                if (nextT != Long.MAX_VALUE) t = Math.min(t, nextT - 60);
+                last = t;
+                out.add(new LrcParser.Line(t, text.substring(gr[0], gr[1]),
+                        bs.isEmpty() ? null : bs.toArray(new LrcParser.Syl[0])));
             }
-            out.add(new LrcParser.Line(l.timeMs, main, mainSyl));
-            out.add(new LrcParser.Line(backT, back, backSyl));
         }
         return out;
     }
@@ -838,7 +907,7 @@ public class LyricsView extends ViewGroup {
         if (idx > last) return last;
         return head;
     }
-    private static final Pattern BG_LINE = Pattern.compile("^\\(.+\\)[\\p{Punct}\\s]*$", Pattern.DOTALL);
+    private static final Pattern BG_LINE = Pattern.compile("^[(\\uFF08].+[)\\uFF09][\\p{Punct}\\s\\u2026\\u00A0]*$", Pattern.DOTALL | Pattern.UNICODE_CHARACTER_CLASS);
 
     /** A whole line in brackets, "(It's gonna feel so good)", is a backing vocal. */
     static boolean isBackground(@Nullable String text) {
