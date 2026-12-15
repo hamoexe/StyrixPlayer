@@ -36,8 +36,6 @@ import com.hamo.styrixplayer.lyrics.Lyrics;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Apple-Music / SpatialFlow style lyrics: big bold lines, the current one sharp and full-size,
@@ -907,11 +905,42 @@ public class LyricsView extends ViewGroup {
         if (idx > last) return last;
         return head;
     }
-    private static final Pattern BG_LINE = Pattern.compile("^[(\\uFF08].+[)\\uFF09][\\p{Punct}\\s\\u2026\\u00A0]*$", Pattern.DOTALL | Pattern.UNICODE_CHARACTER_CLASS);
-
     /** A whole line in brackets, "(It's gonna feel so good)", is a backing vocal. */
     static boolean isBackground(@Nullable String text) {
-        return text != null && BG_LINE.matcher(text.trim()).matches();
+        if (text == null) return false;
+        String line = text.trim();
+        if (line.isEmpty()) return false;
+        int opening = line.codePointAt(0);
+        if (opening != '(' && opening != 0xFF08) return false;
+
+        int bodyStart = Character.charCount(opening);
+        for (int i = bodyStart; i < line.length();) {
+            int cp = line.codePointAt(i);
+            int next = i + Character.charCount(cp);
+            if ((cp == ')' || cp == 0xFF09) && next > bodyStart && hasOnlyPunctuationOrWhitespace(line, next)) {
+                return true;
+            }
+            i = next;
+        }
+        return false;
+    }
+
+    private static boolean hasOnlyPunctuationOrWhitespace(String text, int start) {
+        for (int i = start; i < text.length();) {
+            int cp = text.codePointAt(i);
+            int type = Character.getType(cp);
+            boolean punctuation = type == Character.CONNECTOR_PUNCTUATION
+                    || type == Character.DASH_PUNCTUATION
+                    || type == Character.START_PUNCTUATION
+                    || type == Character.END_PUNCTUATION
+                    || type == Character.INITIAL_QUOTE_PUNCTUATION
+                    || type == Character.FINAL_QUOTE_PUNCTUATION
+                    || type == Character.OTHER_PUNCTUATION;
+            if (!punctuation && cp != 0x0085
+                    && !Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) return false;
+            i += Character.charCount(cp);
+        }
+        return true;
     }
 
     private static boolean startsRtl(String s) {
