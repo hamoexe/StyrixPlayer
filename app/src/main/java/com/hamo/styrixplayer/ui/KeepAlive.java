@@ -87,7 +87,7 @@ public final class KeepAlive {
         if (a.isFinishing() || a.isDestroyed()) return;
         if (allowed(a) || Prefs.getBool(a, ASKED, false)) return;
         Prefs.setBool(a, ASKED, true);
-        final ThemedDialogBuilder b = new ThemedDialogBuilder(a)
+        final com.google.android.material.dialog.MaterialAlertDialogBuilder b = new ThemedDialogBuilder(a)
                 .setTitle("Keep the music going")
                 .setMessage("Some phones close music apps in the background after a while. The notification "
                         + "disappears and the music stops. Allow StyrixPlayer to run without battery limits "
