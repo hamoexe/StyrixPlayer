@@ -86,7 +86,7 @@ public final class SongActions {
                                 long playlistId, @Nullable Runnable onChanged, @Nullable Runnable onSelect) {
         ThemedPopupMenu pm = new ThemedPopupMenu(a, anchor);
         Menu m = pm.getMenu();
-        if (onSelect != null) m.add(0, 9, -1, "Select multiple");
+        if (onSelect != null) m.add(0, 9, 0, "Select multiple");
         boolean fav = Db.get(a).isFavorite(song.id);
         m.add(0, 1, 0, "Play next");
         m.add(0, 2, 1, "Add to queue");
