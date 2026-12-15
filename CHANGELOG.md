@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.2
+- Fixed: the app crashed on startup on Android versions that do not support the regex flag used by the lyrics view.
+- Fixed: long-pressing a song crashed because the “Select multiple” menu item used an invalid ordering value.
+
 ## 1.57.1
 - Fixed: the app closed right after opening since 1.57.0. The selection feature was set up before the playlist list existed. Nothing else changed.
 
