@@ -29,6 +29,18 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match versionName $V in app/build.gradle"
             exit 1
           fi
+          INFO=app/src/main/java/com/hamo/styrixplayer/AppInfo.java
+          A=$(grep -oP 'VERSION_NAME = "\K[^"]+' "$INFO")
+          if [ "$A" != "$V" ]; then
+            echo "AppInfo.VERSION_NAME ($A) does not match versionName $V in app/build.gradle"
+            exit 1
+          fi
+          C=$(grep -oP 'versionCode \K[0-9]+' app/build.gradle)
+          AC=$(grep -oP 'VERSION_CODE = \K[0-9]+' "$INFO")
+          if [ "$AC" != "$C" ]; then
+            echo "AppInfo.VERSION_CODE ($AC) does not match versionCode $C in app/build.gradle"
+            exit 1
+          fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
 
       - name: Check the signing key

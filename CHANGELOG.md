@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.3
+- Fixed: the app kept offering the same update again and again. The 1.57.2 build reported itself as 1.57.1 inside the app, so it always looked outdated. The version inside the app is now 1.57.3, and a release build now stops with an error if the version in the app code and the version in build.gradle do not match.
+
 ## 1.57.2
 - Fixed: the app crashed on startup on Android versions that do not support the regex flag used by the lyrics view.
 - Fixed: long-pressing a song crashed because the “Select multiple” menu item used an invalid ordering value.
