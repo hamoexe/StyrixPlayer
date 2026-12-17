@@ -410,6 +410,8 @@ public class LyricsView extends ViewGroup {
     private final TextView status;
     private final TextView resume;
     private boolean resumeShown, snapOnLayout;
+    private boolean dotsDrawn;                // the dots were on screen at the last update
+    private boolean dotsOk;                   // the dots may be drawn: a line with words follows
     private float gapV;                       // 0..1 how much the 'long gap' look is applied
     private float dotsP, dotsTop;
     private boolean dotsRtl;
@@ -606,6 +608,7 @@ public class LyricsView extends ViewGroup {
         if (getChildCount() > 2) removeViews(2, getChildCount() - 2);
         showResume(false);
         gapV = 0f;
+        dotsOk = false;
         views.clear();
         lines = new ArrayList<>();
         synced = false;
@@ -1207,7 +1210,8 @@ public class LyricsView extends ViewGroup {
         // ----- long silence between lines: blur everything + a little countdown -----
         boolean gap = false;
         float gapProg = 0f;
-        if (synced && !userMode && idx + 1 < n) {
+        // a blank last line is only the end marker of the lyrics: no dots for it
+        if (synced && !userMode && idx + 1 < n && hasWords(lines.get(idx + 1).text)) {
             final double kp = pos - offsetMs;
             final long gs = idx < 0 ? 0 : lineEnd(idx);
             final long ge = lines.get(idx + 1).timeMs;
@@ -1218,8 +1222,18 @@ public class LyricsView extends ViewGroup {
             }
         }
         final float tGap = gap ? 1f : 0f;
-        gapV += (tGap - gapV) * (snap ? 1f : 1f - (float) Math.exp(-dt / 220f));
+        // nothing with words follows (last line, or only an end marker): drop the dots at once instead of fading them
+        // where the next line used to be, which left them hanging there like a ghost
+        final boolean noNext = idx + 1 >= n || !hasWords(lines.get(idx + 1).text);
+        dotsOk = !noNext;
+        if (noNext) gapV = 0f;
+        else gapV += (tGap - gapV) * (snap ? 1f : 1f - (float) Math.exp(-dt / 220f));
         if (Math.abs(tGap - gapV) > 0.01f) animating = true;
+        // the dots are an overlay drawn by this view itself: when they appear or go away, this view must redraw,
+        // or the old picture (with the dots) stays on screen until something else forces a redraw
+        final boolean dotsShown = dotsOk && gapV >= 0.02f;
+        if (dotsShown || dotsDrawn) invalidate();
+        dotsDrawn = dotsShown;
         if (gap && c.isPlaying()) animating = true;
         if (gapV > 0.01f && idx + 1 < n) {
             dotsP = gapProg;
@@ -1418,6 +1432,17 @@ public class LyricsView extends ViewGroup {
         return pred;
     }
 
+    /** True if the text has anything a person can read (a letter or a digit). Blank, space-only or symbol-only does not. */
+    private static boolean hasWords(String t) {
+        if (t == null) return false;
+        for (int i = 0; i < t.length(); ) {
+            final int cp = t.codePointAt(i);
+            if (Character.isLetterOrDigit(cp)) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
     /** True while line i (already passed by the current line) is still being sung, plus a short linger. */
     private boolean stillSung(int i, double pos) {
         if (i < 0 || i >= lines.size() || lines.get(i).text.isEmpty()) return false;
@@ -1455,7 +1480,7 @@ public class LyricsView extends ViewGroup {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (gapV < 0.02f) return;
+        if (!dotsOk || gapV < 0.02f) return;
         final float r = dp(3.2f), gapPx = dp(15);
         final float breathe = 1f + 0.07f * (float) Math.sin(SystemClock.uptimeMillis() / 330.0);
         final int w = getWidth();

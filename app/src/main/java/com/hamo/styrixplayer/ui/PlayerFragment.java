@@ -627,12 +627,48 @@ public class PlayerFragment extends Fragment {
                 updatePlayPause();
                 updateShuffleRepeat();
                 updateSpeed();
+                repaintAmbient();
                 handler.removeCallbacks(ticker);
                 handler.post(ticker);
             } catch (Exception e) {
                 controller = null;
             }
         }, ContextCompat.getMainExecutor(ctx()));
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // after the app was closed and opened again the first paint can be missed: do it once more when it is on screen
+        if (view != null) view.post(() -> {
+            healBackground();
+            repaintAmbient();
+        });
+    }
+
+    /**
+     * After the app was stopped and comes back, a background fade can have been cut short (its end values never
+     * applied), which leaves the plain dark look. Put the final values in place.
+     */
+    private void healBackground() {
+        if (!isAdded() || view == null || background == null || videoOn) return;
+        if (blurAnim != null && blurAnim.isRunning()) blurAnim.end();
+        if (coverGlow != null) {
+            coverGlow.setAlpha(255);
+            if (bgLayers != null && bgLayers.getDrawable(0) != coverGlow) bgLayers.setDrawable(0, coverGlow);
+        } else if (lastBlur != null) {
+            setBlur(lastBlur);
+        }
+        if (!AmbientTheme.active(ctx())) background.setColors(new int[]{backgroundTop, surfaceColor});
+    }
+
+    /** Paints the player in the live ambient palette (cover colors). Safe to call any time. */
+    private void repaintAmbient() {
+        if (!isAdded() || view == null || background == null || videoOn) return;
+        final AmbientTheme.Palette p = amb();
+        if (p == null) return;
+        AmbientTheme.recolor(root);
+        ambientListener.onPalette(p);
     }
 
     @Override
@@ -2212,27 +2248,41 @@ private void reloadFromNetwork(long id) {
         int[] cells = VideoLayer.grid(b);
         final int[] to = new int[9];
         float[] hsv = new float[3];
-        // stretch the lights and darks of the nine areas apart, so the background keeps the cover's depth
-        float vMin = 1f, vMax = 0f;
+        // how bright the cover is overall, and which color it is "about" (the most vivid, brightest area)
+        float vMin = 1f, vMax = 0f, vSum = 0f, domHue = 0f, domScore = -1f, domSat = 0f;
         for (int i = 0; i < 9; i++) {
             Color.colorToHSV(cells[i], hsv);
             vMin = Math.min(vMin, hsv[2]);
             vMax = Math.max(vMax, hsv[2]);
+            vSum += hsv[2];
+            final float score = hsv[1] * (0.3f + hsv[2]);
+            if (score > domScore) { domScore = score; domHue = hsv[0]; domSat = hsv[1]; }
         }
-        final float span = Math.max(0.12f, vMax - vMin);
+        final float avgV = vSum / 9f;
+        // a dark cover gets a dark background, a bright one a lighter one (only the very flat covers are not stretched)
+        final float span = Math.max(0.35f, vMax - vMin);
+        final float lum = 0.55f + 0.45f * avgV;
         for (int i = 0; i < 9; i++) {
             Color.colorToHSV(cells[i], hsv);
             final float t = Math.max(0f, Math.min(1f, (hsv[2] - vMin) / span));
+            // white / grey areas have no color of their own and turned into a muddy brown-grey: give them the cover's main color
+            final float grey = Math.max(0f, 1f - hsv[1] / 0.25f);
+            if (grey > 0f && domSat > 0.2f) {
+                float dh = domHue - hsv[0];
+                if (dh > 180f) dh -= 360f; else if (dh < -180f) dh += 360f;
+                hsv[0] = (hsv[0] + dh * grey + 360f) % 360f;
+                hsv[1] = hsv[1] + (Math.min(0.55f, domSat) * 0.8f - hsv[1]) * grey;
+            }
             if (night) {
-                hsv[1] = Math.min(0.88f, hsv[1] * 1.08f + 0.04f);
-                hsv[2] = 0.13f + 0.43f * t;
+                hsv[1] = Math.min(0.95f, hsv[1] * 1.15f + 0.08f);      // a little more color,
+                hsv[2] = (0.07f + 0.27f * t) * lum;                    // and darker
             } else {
                 hsv[1] = Math.min(0.6f, hsv[1] * 0.8f);
-                hsv[2] = 0.82f + 0.16f * t;
+                hsv[2] = 0.84f + 0.14f * t;
             }
             to[i] = Color.HSVToColor(hsv);
         }
-        background.setAlpha(night ? 96 : 70);        // the base tint stays on top, darker toward the bottom
+        background.setAlpha(night ? 110 : 70);        // the base tint stays on top, darker toward the bottom
         final CornerGlow g;
         final int[] from;
         if (coverGlow == null) {

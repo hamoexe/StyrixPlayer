@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.5
+- Fixed: the color mesh background was too bright on dark covers and turned white or grey parts of a cover into a muddy brown-grey. The brightness now follows how bright the cover really is, the background is darker with a little more color, and areas without color take the cover's main color instead.
+- Fixed: three faint dots stayed behind at the end of the lyrics. The countdown dots now disappear the moment the last line starts and only ever show above a line that has words.
+- Fixed: after the app had been closed for a while, opening the player could show the plain dark colors (dark play button, grey buttons) instead of the cover's colors. The player now finishes any cut-short background fade and repaints itself in the cover's colors once it is on screen and connected.
+
 ## 1.57.4
 - Fixed: the visualizer ran ahead of the music, by up to a second. The player now measures how long the sound really takes to reach your speaker or headphones and the visualizer waits exactly that long, so it stays in step on any phone and with Bluetooth. Settings > Visualizer has a new Sync slider to nudge it by hand if it is still a little early or late.
 - Fixed: the visualizer kept moving for a second after you paused and took a second or two to come back when you pressed play. It now follows the song position the player reports, so it stops, resumes and seeks exactly with the sound.
