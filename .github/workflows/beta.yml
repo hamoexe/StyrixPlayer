@@ -58,6 +58,15 @@ jobs:
             exit 1
           fi
 
+      - name: Make it a separate app
+        run: |
+          # own package id + own name, so the beta installs next to the normal app instead of replacing it
+          sed -i 's/applicationId "hamo.styrix.player"/applicationId "hamo.styrix.player.beta"/' app/build.gradle
+          grep -q 'hamo.styrix.player.beta' app/build.gradle
+          for f in $(grep -rl 'name="app_name"' app/src/main/res); do
+            sed -i -E 's#(<string name="app_name"[^>]*>)[^<]*#\1StyrixPlayer Beta#' "$f"
+          done
+
       - name: Build
         run: |
           chmod +x gradlew
@@ -88,7 +97,7 @@ jobs:
           {
             echo "Test build of **${VERSION}** from \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`)."
             echo
-            echo "This is a pre-release: the in-app updater ignores it. Install it over the current app to try it."
+            echo "This is a pre-release: the in-app updater ignores it. It installs next to your normal StyrixPlayer as \"StyrixPlayer Beta\" (separate app, separate data)."
             echo
             echo "Last commit: $(git log -1 --pretty=%s)"
             SEC=$(awk -v v="$VERSION" '/^## /{p=($2==v); next} p' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')

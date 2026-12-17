@@ -25,7 +25,8 @@ if [ -n "$ZIP_FILE" ]; then
 fi
 
 git add -A
-git diff --cached --quiet || git commit -m "beta: $(basename "${ZIP_FILE:-manual}")" || { git checkout "$START"; exit 1; }
+VER=$(grep -o 'versionName "[^"]*"' app/build.gradle | cut -d'"' -f2)
+git diff --cached --quiet || git commit -m "Beta ${VER:-build}" || { git checkout "$START"; exit 1; }
 git push -f origin beta || { git checkout "$START"; exit 1; }
 git checkout "$START"
 echo "pushed to beta. Watch the Actions tab; the APK shows up under Releases as a pre-release."
