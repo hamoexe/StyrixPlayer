@@ -94,19 +94,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="beta-${GITHUB_RUN_NUMBER}"
+          SEC=$(awk -v v="$VERSION" '/^## /{p=($2==v); next} p' CHANGELOG.md | sed '/^[[:space:]]*$/d')
+          # only list changelog lines the previous beta did not already show
+          PREV=$(gh release list --limit 100 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | startswith("beta-")))] | sort_by(.createdAt) | last | .tagName // empty')
+          : > prev.md
+          [ -n "$PREV" ] && gh release view "$PREV" --json body --jq .body > prev.md 2>/dev/null || true
+          NEW=$(printf '%s\n' "$SEC" | grep -v -x -F -f prev.md || true)
+          [ -z "$PREV" ] && NEW="$SEC"
           {
-            echo "Test build of **${VERSION}** from \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`)."
+            echo "Test build of **${VERSION}** (commit \`${GITHUB_SHA::7}\`). Installs next to your normal app as \"StyrixPlayer Beta\"; the in-app updater ignores it."
             echo
-            echo "This is a pre-release: the in-app updater ignores it. It installs next to your normal StyrixPlayer as \"StyrixPlayer Beta\" (separate app, separate data)."
-            echo
-            echo "Last commit: $(git log -1 --pretty=%s)"
-            SEC=$(awk -v v="$VERSION" '/^## /{p=($2==v); next} p' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
-            if [ -n "$SEC" ]; then
+            if [ -n "$NEW" ]; then
+              echo "New in this beta:"
               echo
-              echo "What changed in ${VERSION}:"
-              echo
-              echo "$SEC"
+              echo "$NEW"
+            else
+              echo "No new changelog lines since the previous beta."
             fi
+            # hidden copy of the full list, so the next beta can tell what is new
+            echo
+            echo "<!--"
+            echo "$SEC"
+            echo "-->"
           } > notes.md
           gh release create "$TAG" "$APK" --prerelease --target "$GITHUB_SHA" \
             --title "Beta ${VERSION} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
