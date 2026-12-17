@@ -3,6 +3,12 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.57.4
+- Fixed: the visualizer ran ahead of the music, by up to a second. The player now measures how long the sound really takes to reach your speaker or headphones and the visualizer waits exactly that long, so it stays in step on any phone and with Bluetooth. Settings > Visualizer has a new Sync slider to nudge it by hand if it is still a little early or late.
+- Fixed: the visualizer kept moving for a second after you paused and took a second or two to come back when you pressed play. It now follows the song position the player reports, so it stops, resumes and seeks exactly with the sound.
+- Fixed: after seeking or changing song, the visualizer took more than a second to appear. It now starts right away and settles into the measured delay. While the app is open it also keeps listening in the background, so the visualizer is ready the moment you open the player.
+- Improved: the color mesh background looked flat and muddy next to the blurred cover. The nine colors now keep their own place instead of melting into one, keep their saturation, and the darkest and lightest areas of the cover are pushed further apart, with a darker bottom.
+
 ## 1.57.3
 - Fixed: the app kept offering the same update again and again. The 1.57.2 build reported itself as 1.57.1 inside the app, so it always looked outdated. The version inside the app is now 1.57.3, and a release build now stops with an error if the version in the app code and the version in build.gradle do not match.
 

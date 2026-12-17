@@ -607,6 +607,7 @@ public class PlayerFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        com.hamo.styrixplayer.playback.SpectrumTap.get().setWarm(true);
         updateViz();
         YtDownloads.addListener(downloadsChanged);
         YtDownloads.addWatcher(dlWatcher);
@@ -636,6 +637,7 @@ public class PlayerFragment extends Fragment {
 
     @Override
     public void onStop() {
+        com.hamo.styrixplayer.playback.SpectrumTap.get().setWarm(false);
         if (videoLayer != null) videoLayer.hide();
         saveHeat();
         YtDownloads.removeListener(downloadsChanged);
@@ -2210,22 +2212,31 @@ private void reloadFromNetwork(long id) {
         int[] cells = VideoLayer.grid(b);
         final int[] to = new int[9];
         float[] hsv = new float[3];
+        // stretch the lights and darks of the nine areas apart, so the background keeps the cover's depth
+        float vMin = 1f, vMax = 0f;
         for (int i = 0; i < 9; i++) {
             Color.colorToHSV(cells[i], hsv);
+            vMin = Math.min(vMin, hsv[2]);
+            vMax = Math.max(vMax, hsv[2]);
+        }
+        final float span = Math.max(0.12f, vMax - vMin);
+        for (int i = 0; i < 9; i++) {
+            Color.colorToHSV(cells[i], hsv);
+            final float t = Math.max(0f, Math.min(1f, (hsv[2] - vMin) / span));
             if (night) {
-                hsv[1] = Math.min(0.55f, hsv[1] * 0.78f);
-                hsv[2] = Math.max(0.20f, Math.min(0.48f, hsv[2] * 0.7f));
+                hsv[1] = Math.min(0.88f, hsv[1] * 1.08f + 0.04f);
+                hsv[2] = 0.13f + 0.43f * t;
             } else {
-                hsv[1] = Math.min(0.55f, hsv[1] * 0.7f);
-                hsv[2] = Math.max(0.84f, Math.min(0.98f, 0.8f + hsv[2] * 0.2f));
+                hsv[1] = Math.min(0.6f, hsv[1] * 0.8f);
+                hsv[2] = 0.82f + 0.16f * t;
             }
             to[i] = Color.HSVToColor(hsv);
         }
-        background.setAlpha(night ? 56 : 70);        // the base tint stays faintly on top
+        background.setAlpha(night ? 96 : 70);        // the base tint stays on top, darker toward the bottom
         final CornerGlow g;
         final int[] from;
         if (coverGlow == null) {
-            g = new CornerGlow();
+            g = new CornerGlow(0.24f);
             g.set(to);
             g.setAlpha(0);
             coverGlow = g;

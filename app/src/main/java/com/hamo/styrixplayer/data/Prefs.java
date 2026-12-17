@@ -44,6 +44,7 @@ public final class Prefs {
     public static final String VIZ_GAIN = "viz_gain";            // 0..100, how strongly it reacts
     public static final String VIZ_SMOOTH = "viz_smooth";        // 0..100, how calm the movement is
     public static final String VIZ_LO = "viz_lo";                // 0..100, lowest part of the spectrum shown
+    public static final String VIZ_SYNC = "viz_sync";            // -300..1500 ms, nudges the visualizer later (+) or earlier (-)
     public static final String VIZ_HI = "viz_hi";                // 0..100, highest part of the spectrum shown
     public static final String LOCAL_LYRICS = "local_lyrics";      // use .lrc files next to the songs
     public static final String HEATMAP = "heatmap";                // most-played graph above the seek bar

@@ -523,6 +523,22 @@ public class SettingsActivity extends BaseActivity {
         });
         col.addView(smooth);
 
+        col.addView(vizLabel("Sync with the sound", d));
+        TextView syncHint = new TextView(this);
+        syncHint.setText(I18n.t("Move right if the bars are ahead of the music, left if they are behind. In milliseconds."));
+        syncHint.setTextSize(12);
+        syncHint.setAlpha(0.7f);
+        syncHint.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        col.addView(syncHint);
+        final com.google.android.material.slider.Slider sync = new com.google.android.material.slider.Slider(this);
+        sync.setValueFrom(-300); sync.setValueTo(1500); sync.setStepSize(10);
+        sync.setValue(Math.max(-300, Math.min(1500, Prefs.getInt(this, Prefs.VIZ_SYNC, -300))));
+        sync.addOnChangeListener((s, v, user) -> {
+            Prefs.setInt(this, Prefs.VIZ_SYNC, (int) v);
+            preview.reload();
+        });
+        col.addView(sync);
+
         col.addView(vizLabel("Frequency range", d));
         TextView rangeHint = new TextView(this);
         rangeHint.setText(I18n.t("Move the ends to hide the lows or highs. Voices sit around 300 Hz to 3 kHz."));

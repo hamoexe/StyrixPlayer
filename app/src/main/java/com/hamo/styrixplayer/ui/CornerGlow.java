@@ -14,12 +14,15 @@ import android.graphics.drawable.Drawable;
  */
 final class CornerGlow extends Drawable {
     private static final int W = 18, H = 40;
-    private static final float SIGMA = 0.36f;
-    /** Weight of each of the 9 colors at every pixel (Gaussian, so there are no creases or bands). */
-    private static final float[][] WT = new float[W * H][9];
+    private static final float DEFAULT_SIGMA = 0.36f;
+    private static final java.util.Map<Float, float[][]> TABLES = new java.util.HashMap<>();
 
-    static {
-        float k = 1f / (2 * SIGMA * SIGMA);
+    /** Weight of each of the 9 colors at every pixel (Gaussian, so there are no creases or bands). */
+    private static synchronized float[][] table(float sigma) {
+        float[][] t = TABLES.get(sigma);
+        if (t != null) return t;
+        t = new float[W * H][9];
+        float k = 1f / (2 * sigma * sigma);
         for (int y = 0; y < H; y++) {
             for (int x = 0; x < W; x++) {
                 float u = x / (float) (W - 1), v = y / (float) (H - 1);
@@ -27,12 +30,28 @@ final class CornerGlow extends Drawable {
                 for (int i = 0; i < 9; i++) {
                     float dx = u - (i % 3) * 0.5f, dy = v - (i / 3) * 0.5f;
                     float w = (float) Math.exp(-(dx * dx + dy * dy) * k);
-                    WT[y * W + x][i] = w;
+                    t[y * W + x][i] = w;
                     sum += w;
                 }
-                for (int i = 0; i < 9; i++) WT[y * W + x][i] /= sum;
+                for (int i = 0; i < 9; i++) t[y * W + x][i] /= sum;
             }
         }
+        TABLES.put(sigma, t);
+        return t;
+    }
+
+    private final float sigma;
+    private final float[][] wt;
+
+    /** Soft blend: the corners melt into each other (the video background). */
+    CornerGlow() {
+        this(DEFAULT_SIGMA);
+    }
+
+    /** A smaller sigma keeps each color more to itself, so the picture's light and dark areas stay visible. */
+    CornerGlow(float sigma) {
+        this.sigma = sigma;
+        this.wt = table(sigma);
     }
 
     private final Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -44,7 +63,7 @@ final class CornerGlow extends Drawable {
         System.arraycopy(colors, 0, cur, 0, 9);
         for (int p = 0; p < W * H; p++) {
             float r = 0, g = 0, b = 0;
-            float[] w = WT[p];
+            float[] w = wt[p];
             for (int i = 0; i < 9; i++) {
                 int c = colors[i];
                 r += w[i] * ((c >> 16) & 0xFF);
@@ -59,7 +78,7 @@ final class CornerGlow extends Drawable {
 
     /** The mesh color at a spot of the screen (u, v in 0..1), same blend as what is drawn. */
     int colorAt(float u, float v) {
-        float k = 1f / (2 * SIGMA * SIGMA), sum = 0, r = 0, g = 0, b = 0;
+        float k = 1f / (2 * sigma * sigma), sum = 0, r = 0, g = 0, b = 0;
         for (int i = 0; i < 9; i++) {
             float dx = u - (i % 3) * 0.5f, dy = v - (i / 3) * 0.5f;
             float w = (float) Math.exp(-(dx * dx + dy * dy) * k);

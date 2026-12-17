@@ -42,11 +42,13 @@ public final class AudioRenderers extends DefaultRenderersFactory {
                 700_000L, 250_000L, (short) 100);
         // The speed is set on the audio track itself (Android 6+): the player no longer restarts its own
         // time stretcher at every small step, which is what made fast speed changes sound harsh.
-        return new DefaultAudioSink.Builder(context)
+        final AudioSink sink = new DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(true)
                 .setAudioProcessorChain(new DefaultAudioSink.DefaultAudioProcessorChain(
                         chain, silence, new SonicAudioProcessor()))
                 .build();
+        // only the main player feeds the visualizer, so only it needs to know how late the sound arrives
+        return viz ? new LatencyAudioSink(sink) : sink;
     }
 }

@@ -16,7 +16,11 @@ import com.hamo.styrixplayer.playback.SpectrumTap;
 
 /** Rounded bars or a smooth line that dance to the music. Draws only while it is on screen. */
 public class VisualizerView extends View {
-    private static final long DELAY_NS = 245_000_000L; // the audio is analysed before it reaches the speaker
+    // The audio is analysed before it reaches the speaker. The player measures how long that takes
+    // (SpectrumTap.latencyNs); these guesses are only used until the first measurement arrives. Settings can nudge it.
+    private static final long SPEAKER_NS = 330_000_000L, BLUETOOTH_NS = 520_000_000L;
+    private long fallbackNs = SPEAKER_NS;
+    private long syncNs;
     private final int n = SpectrumTap.BANDS;
     private final float[] raw = new float[SpectrumTap.BANDS];
     private final float[] shown = new float[SpectrumTap.BANDS];
@@ -54,6 +58,8 @@ public class VisualizerView extends View {
     /** Reads the tweak settings. Call again after they change. */
     public void reload() {
         Context c = getContext();
+        fallbackNs = onBluetooth(c) ? BLUETOOTH_NS : SPEAKER_NS;
+        syncNs = Prefs.getInt(c, Prefs.VIZ_SYNC, -300) * 1_000_000L;
         style = Prefs.getInt(c, Prefs.VIZ_STYLE, 0) == 1 ? 1 : 0;
         int gain = clamp(Prefs.getInt(c, Prefs.VIZ_GAIN, 35));
         int smooth = clamp(Prefs.getInt(c, Prefs.VIZ_SMOOTH, 50));
@@ -101,7 +107,23 @@ public class VisualizerView extends View {
         refreshActive();
     }
 
+    private static boolean onBluetooth(Context c) {
+        try {
+            final android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                final int t = d.getType();
+                if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) return true;
+                if (android.os.Build.VERSION.SDK_INT >= 31 && (t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+                        || t == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER)) return true;
+            }
+        } catch (Throwable ignored) {
+            // keep the speaker delay
+        }
+        return false;
+    }
+
     private void refreshActive() {
+        reload();   // the headphones may have changed since the last time
         boolean on = isShown() && getWindowVisibility() == VISIBLE;
         SpectrumTap.get().setActive(on);
         if (on) postInvalidateOnAnimation();
@@ -111,7 +133,7 @@ public class VisualizerView extends View {
     protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        boolean fresh = SpectrumTap.get().read(raw, DELAY_NS);
+        boolean fresh = SpectrumTap.get().read(raw, fallbackNs, syncNs);
         // pick the part of the spectrum to show and stretch it across the whole width
         float from = lo / 100f * (n - 1), to = hi / 100f * (n - 1);
         boolean any = false;
