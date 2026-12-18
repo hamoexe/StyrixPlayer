@@ -35,6 +35,8 @@ import com.hamo.styrixplayer.yt.YtItem;
 import com.hamo.styrixplayer.yt.YtLikes;
 import com.hamo.styrixplayer.yt.YtLocal;
 import com.hamo.styrixplayer.yt.YtMusicApi;
+import com.hamo.styrixplayer.yt.YtSaved;
+import com.hamo.styrixplayer.yt.YouTubeResolver;
 import com.hamo.styrixplayer.yt.YtTrack;
 
 import java.util.ArrayDeque;
@@ -62,7 +64,7 @@ final class YtPage {
     }
 
     static final String ROOT_TITLE = "YouTube Music";
-    private static final int TAB_HOME = 0, TAB_LIKED = 1, TAB_PLAYLISTS = 2, TAB_SEARCH = 3;
+    private static final int TAB_HOME = 0, TAB_LIKED = 1, TAB_PLAYLISTS = 2, TAB_SEARCH = 3, TAB_SAVED = 4;
 
     private final Context app;
     private final Host host;
@@ -79,6 +81,8 @@ final class YtPage {
     private final TabLayout tabs;
     private final EditText searchInput;
     private final android.widget.HorizontalScrollView chipRow;
+    private final android.widget.HorizontalScrollView listBar;
+    private MaterialButton btnSave;
     private String filter = "all";
     private final MaterialButton signIn;
     private final ProgressBar progress;
@@ -103,6 +107,7 @@ final class YtPage {
         searchInput = root.findViewById(R.id.yt_search);
         signIn = root.findViewById(R.id.yt_sign_in);
         chipRow = buildChips(context);
+        listBar = buildListBar(context);
         progress = root.findViewById(R.id.yt_progress);
         empty = root.findViewById(R.id.yt_empty);
         emptyBox = root.findViewById(R.id.yt_state);
@@ -118,6 +123,7 @@ final class YtPage {
         tabs.addTab(tabs.newTab().setText("Liked songs"));
         tabs.addTab(tabs.newTab().setText("Playlists"));
         tabs.addTab(tabs.newTab().setText("Search"));
+        tabs.addTab(tabs.newTab().setText("Saved"));
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(TabLayout.Tab tab) {
@@ -238,7 +244,8 @@ final class YtPage {
         tabs.setVisibility(root ? View.VISIBLE : View.GONE);
         searchInput.setVisibility(root && currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
         chipRow.setVisibility(root && currentTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
-        signIn.setVisibility(root && !YtAuth.isSignedIn(app) ? View.VISIBLE : View.GONE);
+        if (root) listBar.setVisibility(View.GONE);
+        signIn.setVisibility(root && !YtAuth.isSignedIn(app) && currentTab != TAB_SAVED ? View.VISIBLE : View.GONE);
     }
 
     /** The All / Songs / Videos / Albums / Artists / Playlists chips under the search box. */
@@ -427,18 +434,39 @@ final class YtPage {
         final int tab = currentTab;
         final String filterNow = filter;
 
+        if (browseId == null && tab == TAB_SAVED) {
+            showSavedFolders();
+            return;
+        }
         if (browseId == null && (tab == TAB_LIKED || tab == TAB_PLAYLISTS) && !signedIn) {
             show(new ArrayList<>(), new HashMap<>(), "Sign in with your Google account to see your library here.");
             return;
         }
         if (browseId == null && tab == TAB_SEARCH && query.isEmpty()) {
-            show(new ArrayList<>(), new HashMap<>(), "Type a song or artist and press search.");
+            show(new ArrayList<>(), new HashMap<>(), "Type a song or artist and press search, or paste a YouTube link.");
             return;
         }
+        if (browseId == null && tab == TAB_SEARCH) {
+            // a pasted playlist link opens that playlist right here
+            final String listId = playlistIdFrom(query);
+            if (listId != null) {
+                sugSkip = true;
+                searchInput.setText("");
+                sugSkip = false;
+                stack.push(new String[]{"VL" + listId, "YouTube playlist"});
+                updateChrome();
+                host.setTitle("YouTube playlist");
+                load();
+                return;
+            }
+        }
+        final boolean videoLink = browseId == null && tab == TAB_SEARCH && query.contains("youtu")
+                && YouTubeResolver.parseVideoId(query) != null;
 
         if (browseId == null && tab == TAB_SEARCH) saveRecent(query);
 
         emptyBox.setVisibility(View.GONE);
+        listBar.setVisibility(View.GONE);
         if (!pull.isRefreshing()) {
             items.clear();
             adapter.notifyDataSetChanged();
@@ -449,7 +477,9 @@ final class YtPage {
             List<YtItem> result = null;
             String error = null;
             try {
-                if (browseId != null) result = YtMusicApi.playlist(app, browseId);
+                if (browseId != null && browseId.startsWith(YtSaved.ID_PREFIX)) result = savedItems(browseId);
+                else if (browseId != null) result = YtMusicApi.playlist(app, browseId);
+                else if (videoLink) result = linkedVideo(query);
                 else if (tab == TAB_HOME) result = YtMusicApi.home(app);
                 else if (tab == TAB_LIKED) result = YtMusicApi.liked(app);
                 else if (tab == TAB_PLAYLISTS) result = YtMusicApi.libraryPlaylists(app);
@@ -511,6 +541,7 @@ final class YtPage {
         emptyIcon.setVisibility(View.GONE);
         retry.setVisibility(View.GONE);
         emptyBox.setVisibility(message == null ? View.GONE : View.VISIBLE);
+        updateListBar();
     }
 
     /** A calm sentence instead of a raw exception message. */
@@ -546,6 +577,277 @@ final class YtPage {
         if (playingId.equals(it.track.mediaId())) return true;
         Song s = local.get(it.track.videoId); // playing from the copy on the phone
         return s != null && playingId.equals(String.valueOf(s.id));
+    }
+
+    // ---------- pasted links ----------
+
+    /** The playlist id inside a pasted YouTube link (or a bare playlist id), or null. */
+    @Nullable
+    private static String playlistIdFrom(String text) {
+        if (text == null) return null;
+        final String t = text.trim();
+        if (t.isEmpty() || t.indexOf(' ') >= 0) return null;
+        if (t.contains("youtu")) {
+            try {
+                final String list = Uri.parse(t).getQueryParameter("list");
+                if (list != null && list.length() >= 10 && !list.startsWith("RD")) return list;
+            } catch (Exception ignored) {
+                // not a link we can read
+            }
+            return null;
+        }
+        if (t.matches("^(PL|OLAK5uy_)[A-Za-z0-9_-]{10,}$")) return t;
+        return null;
+    }
+
+    /** One pasted video link shown as a single song, ready to play or download. */
+    private List<YtItem> linkedVideo(String link) throws java.io.IOException {
+        final YouTubeResolver.Info info = YouTubeResolver.resolve(link);
+        final YtTrack t = new YtTrack(info.videoId, info.title, info.author, "", info.durationSec * 1000L,
+                info.coverUrl != null ? info.coverUrl : info.thumbUrl);
+        final List<YtItem> out = new ArrayList<>();
+        out.add(YtItem.song(t));
+        return out;
+    }
+
+    // ---------- saved playlists ----------
+
+    private void showSavedFolders() {
+        final List<YtItem> list = new ArrayList<>();
+        for (YtSaved.Entry e : YtSaved.all(app)) {
+            final String sub = e.tracksSaved ? e.tracks.size() + " songs saved on your phone" : "Link only \u00B7 always up to date";
+            final String thumb = e.tracksSaved && !e.tracks.isEmpty() ? e.tracks.get(0).thumbUrl : null;
+            list.add(YtItem.folder(YtSaved.ID_PREFIX + e.id, e.name, sub, thumb));
+        }
+        show(list, new HashMap<>(), list.isEmpty()
+                ? "Nothing saved yet. Open a playlist (or paste a YouTube playlist link in Search) and tap Save."
+                : null);
+    }
+
+    /** The songs of a saved list: the stored ones, or fetched live for a link-only list. */
+    private List<YtItem> savedItems(String savedBrowseId) throws java.io.IOException {
+        final YtSaved.Entry e = YtSaved.get(app, savedBrowseId.substring(YtSaved.ID_PREFIX.length()));
+        final List<YtItem> out = new ArrayList<>();
+        if (e == null) return out;
+        if (e.tracksSaved) {
+            for (YtTrack t : e.tracks) out.add(YtItem.song(t));
+            return out;
+        }
+        if (e.browseId == null) return out;
+        return YtMusicApi.playlist(app, e.browseId);
+    }
+
+    private static List<YtTrack> tracksOf(List<YtItem> items) {
+        final List<YtTrack> out = new ArrayList<>();
+        for (YtItem i : items) if (i.isSong()) out.add(i.track);
+        return out;
+    }
+
+    private void savedMenu(View anchor, final YtItem folder) {
+        final String id = folder.browseId.substring(YtSaved.ID_PREFIX.length());
+        final YtSaved.Entry e = YtSaved.get(app, id);
+        if (e == null) return;
+        final android.app.Activity act = YtLinkSheet.activityOf(anchor.getContext());
+        if (act == null) return;
+        final String url = com.hamo.styrixplayer.yt.YtLinks.playlistUrl(e.browseId);
+        ThemedPopupMenu pm = new ThemedPopupMenu(anchor.getContext(), anchor);
+        pm.getMenu().add(0, 1, 0, "Download all");
+        pm.getMenu().add(0, 2, 1, "Rename");
+        if (e.browseId != null) {
+            pm.getMenu().add(0, 3, 2, e.tracksSaved ? "Refresh songs from YouTube" : "Keep all songs on this phone");
+            if (e.tracksSaved) pm.getMenu().add(0, 4, 3, "Keep the link only");
+        }
+        if (url != null) pm.getMenu().add(0, 5, 4, "Share link");
+        pm.getMenu().add(0, 6, 5, "Remove from saved");
+        pm.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1:
+                    Toast.makeText(app, "Loading\u2026", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        try {
+                            final List<YtTrack> tracks = tracksOf(savedItems(folder.browseId));
+                            act.runOnUiThread(() -> {
+                                if (tracks.isEmpty()) {
+                                    Toast.makeText(app, "No songs found here", Toast.LENGTH_SHORT).show();
+                                } else {
+                                    YtLinkSheet.downloadAll(act, e.name, tracks);
+                                }
+                            });
+                        } catch (Exception ex) {
+                            act.runOnUiThread(() -> Toast.makeText(app, "Couldn't load this playlist",
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }, "yt-saved-dl").start();
+                    break;
+                case 2:
+                    SongActions.promptName(act, "Rename", e.name, name -> {
+                        YtSaved.rename(app, id, name);
+                        load();
+                    });
+                    break;
+                case 3:
+                    Toast.makeText(app, "Loading\u2026", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        try {
+                            final List<YtTrack> tracks = tracksOf(YtMusicApi.playlist(app, e.browseId));
+                            act.runOnUiThread(() -> {
+                                if (tracks.isEmpty()) {
+                                    Toast.makeText(app, "Couldn't get any songs. The playlist may be private now.",
+                                            Toast.LENGTH_LONG).show();
+                                    return;
+                                }
+                                YtSaved.setTracks(app, id, tracks);
+                                Toast.makeText(app, tracks.size() + " songs saved on this phone", Toast.LENGTH_SHORT).show();
+                                load();
+                            });
+                        } catch (Exception ex) {
+                            act.runOnUiThread(() -> Toast.makeText(app, "Couldn't load this playlist",
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }, "yt-saved-refresh").start();
+                    break;
+                case 4:
+                    YtSaved.dropTracks(app, id);
+                    load();
+                    break;
+                case 5:
+                    com.hamo.styrixplayer.yt.YtLinks.shareText(anchor.getContext(), e.name + "\n" + url);
+                    break;
+                default:
+                    new ThemedDialogBuilder(act)
+                            .setTitle("Remove \"" + e.name + "\"?")
+                            .setMessage("Only the saved entry goes. Downloaded songs stay on your phone.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Remove", (d, w) -> {
+                                YtSaved.remove(app, id);
+                                load();
+                            })
+                            .show();
+                    break;
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    // ---------- the bar over an opened playlist: play, shuffle, download, save ----------
+
+    private android.widget.HorizontalScrollView buildListBar(Context ctx) {
+        final float d = ctx.getResources().getDisplayMetrics().density;
+        final android.widget.HorizontalScrollView sv = new android.widget.HorizontalScrollView(ctx);
+        sv.setHorizontalScrollBarEnabled(false);
+        sv.setVisibility(View.GONE);
+        final android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setPadding((int) (16 * d), (int) (4 * d), (int) (16 * d), (int) (8 * d));
+        row.addView(barButton(ctx, "Play", v -> playOpened(false)));
+        row.addView(barButton(ctx, "Shuffle", v -> playOpened(true)));
+        row.addView(barButton(ctx, "Download all", v -> {
+            final android.app.Activity act = YtLinkSheet.activityOf(v.getContext());
+            final List<YtTrack> tracks = tracksOf(items);
+            if (act != null && !tracks.isEmpty()) {
+                YtLinkSheet.downloadAll(act, stack.isEmpty() ? "YouTube playlist" : stack.peek()[1], tracks);
+            }
+        }));
+        btnSave = barButton(ctx, "Save", v -> askSave(v.getContext()));
+        row.addView(btnSave);
+        sv.addView(row);
+        final ViewGroup parent = (ViewGroup) searchInput.getParent();
+        parent.addView(sv, parent.indexOfChild(chipRow) + 1,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return sv;
+    }
+
+    private MaterialButton barButton(Context ctx, String text, View.OnClickListener l) {
+        final float d = ctx.getResources().getDisplayMetrics().density;
+        final MaterialButton b = new MaterialButton(ctx, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setOnClickListener(l);
+        final android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd((int) (8 * d));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /** Shows the bar when a list of songs is open (not an artist page), and says whether it is saved already. */
+    private void updateListBar() {
+        if (stack.isEmpty()) {
+            listBar.setVisibility(View.GONE);
+            return;
+        }
+        final String id = stack.peek()[0];
+        boolean songs = false;
+        for (YtItem i : items) if (i.isSong()) { songs = true; break; }
+        listBar.setVisibility(songs && !id.startsWith("UC") && !id.startsWith("radio:") ? View.VISIBLE : View.GONE);
+        final boolean canSave = !id.startsWith(YtSaved.ID_PREFIX) && !id.startsWith("radio:");
+        btnSave.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        final boolean already = YtSaved.hasSource(app, id);
+        btnSave.setText(already ? "Saved" : "Save");
+        btnSave.setEnabled(!already);
+    }
+
+    private void playOpened(boolean shuffle) {
+        final MediaController c = host.controller();
+        if (c == null) {
+            Toast.makeText(app, R.string.not_ready, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<MediaItem> queue = new ArrayList<>();
+        for (YtItem it : items) if (it.isSong()) queue.add(YtLocal.itemFor(it.track, local));
+        if (queue.isEmpty()) return;
+        c.setShuffleModeEnabled(shuffle);
+        c.setMediaItems(queue, 0, 0);
+        c.prepare();
+        c.play();
+    }
+
+    /** Link only, or all the songs. */
+    private void askSave(Context ctx) {
+        final android.app.Activity act = YtLinkSheet.activityOf(ctx);
+        if (act == null || stack.isEmpty()) return;
+        final String browseId = stack.peek()[0];
+        final List<YtTrack> tracks = tracksOf(items);
+        final android.widget.EditText input = new android.widget.EditText(act);
+        input.setSingleLine();
+        input.setText(stack.peek()[1]);
+        input.setSelection(input.length());
+        input.setHint("Name");
+        final android.widget.FrameLayout box = new android.widget.FrameLayout(act);
+        final int pad = (int) (24 * act.getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        final android.widget.LinearLayout col = new android.widget.LinearLayout(act);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        final TextView info = new TextView(act);
+        info.setPadding(pad, pad / 2, pad, 0);
+        info.setText("All songs keeps the list on your phone: it opens at once and still works if the playlist is "
+                + "made private or deleted later.\n\nLink only keeps just the address: it always shows the latest "
+                + "songs, but needs the playlist to stay public.");
+        col.addView(info);
+        col.addView(box);
+        new ThemedDialogBuilder(act)
+                .setTitle("Save this playlist")
+                .setView(col)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Link only", (d, w) -> {
+                    YtSaved.add(app, nameOf(input), browseId, false, tracks);
+                    Toast.makeText(app, "Saved the link", Toast.LENGTH_SHORT).show();
+                    updateListBar();
+                })
+                .setPositiveButton("All songs", (d, w) -> {
+                    YtSaved.add(app, nameOf(input), browseId, true, tracks);
+                    Toast.makeText(app, "Saved " + tracks.size() + " songs", Toast.LENGTH_SHORT).show();
+                    updateListBar();
+                })
+                .show();
+    }
+
+    private String nameOf(android.widget.EditText input) {
+        final String n = input.getText().toString().trim();
+        return n.isEmpty() ? "YouTube playlist" : n;
     }
 
     // ---------- playback ----------
@@ -585,6 +887,10 @@ final class YtPage {
 
     private void onItemLongClick(int position, View anchor) {
         final YtItem item = items.get(position);
+        if (!item.isSong() && item.browseId != null && item.browseId.startsWith(YtSaved.ID_PREFIX)) {
+            savedMenu(anchor, item);
+            return;
+        }
         if (!item.isSong()) {
             if (item.browseId == null || item.browseId.startsWith("UC")
                     || item.browseId.startsWith("radio:") || item.isHeader()) return;

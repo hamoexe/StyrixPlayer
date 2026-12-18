@@ -188,9 +188,16 @@ public final class ArtLoader {
         }
     }
 
+    private static boolean isHttp(@Nullable Uri u) {
+        return u != null && ("http".equals(u.getScheme()) || "https".equals(u.getScheme()));
+    }
+
     public static void load(Context ctx, long id, @Nullable Uri songUri, @Nullable Uri artUri,
                             ImageView iv, int px, int placeholderRes) {
-        final String key = id + ":" + px;
+        // a streamed song's cover can change (the video thumbnail first, the square cover later): the address is
+        // part of the key, so the old picture is never shown for the new one
+        final boolean net = isHttp(artUri);
+        final String key = id + ":" + px + (net ? ":" + artUri.toString().hashCode() : "");
         iv.animate().cancel();
         iv.setAlpha(1f);
         iv.setTag(key);
@@ -203,17 +210,30 @@ public final class ArtLoader {
         iv.setImageResource(placeholderRes);
         if (missing.contains(key)) return;
 
-        final Context app = ctx.getApplicationContext();
+        fetch(ctx.getApplicationContext(), key, songUri, artUri, iv, px, net, 0);
+    }
+
+    private static void fetch(final Context app, final String key, @Nullable final Uri songUri,
+                              @Nullable final Uri artUri, final ImageView iv, final int px, final boolean net,
+                              final int attempt) {
         pool.execute(() -> {
             Bitmap b = decode(app, songUri, artUri, px);
             if (b == null) {
-                missing.add(key);
+                if (!net) {
+                    missing.add(key);
+                } else if (attempt < 2) {
+                    // a slow or failed download is tried again, not given up on for good
+                    main.postDelayed(() -> {
+                        if (key.equals(iv.getTag())) fetch(app, key, songUri, artUri, iv, px, true, attempt + 1);
+                    }, attempt == 0 ? 3000 : 8000);
+                }
                 return;
             }
             cache.put(key, b);
+            final Bitmap shown = b;
             main.post(() -> {
                 if (key.equals(iv.getTag())) {
-                    iv.setImageBitmap(b);
+                    iv.setImageBitmap(shown);
                     iv.setAlpha(0f);
                     iv.animate().alpha(1f).setDuration(180).start();
                 }

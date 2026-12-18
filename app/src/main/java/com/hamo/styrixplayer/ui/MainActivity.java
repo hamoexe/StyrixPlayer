@@ -187,6 +187,84 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
     private boolean loadedSmart = true;
     private String loadedScanKey = "";
 
+    private long exportPlaylistId;
+    private String exportPlaylistName = "";
+
+    /** Where the person chose to save a playlist as .m3u8. */
+    private final ActivityResultLauncher<Intent> m3uCreate =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                final android.net.Uri uri = result.getResultCode() == RESULT_OK && result.getData() != null
+                        ? result.getData().getData() : null;
+                if (uri == null) return;
+                final List<Long> ids = Db.get(this).playlistSongIds(exportPlaylistId);
+                final String name = exportPlaylistName;
+                new Thread(() -> {
+                    try {
+                        final int n = com.hamo.styrixplayer.data.M3u.export(getApplicationContext(), name, ids, uri);
+                        runOnUiThread(() -> Toast.makeText(this, "Saved " + n + " songs to the file",
+                                Toast.LENGTH_LONG).show());
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(this, "Couldn't save the file", Toast.LENGTH_LONG).show());
+                    }
+                }, "m3u-export").start();
+            });
+
+    /** A .m3u / .m3u8 file the person picked to import. */
+    private final ActivityResultLauncher<String[]> m3uOpen =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) return;
+                Toast.makeText(this, "Reading the playlist\u2026", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        final com.hamo.styrixplayer.data.M3u.Imported imp =
+                                com.hamo.styrixplayer.data.M3u.read(getApplicationContext(), uri);
+                        runOnUiThread(() -> finishImport(imp));
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(this, "Couldn't read that file", Toast.LENGTH_LONG).show());
+                    }
+                }, "m3u-import").start();
+            });
+
+    private void startExport(long playlistId, String name) {
+        exportPlaylistId = playlistId;
+        exportPlaylistName = name;
+        String file = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (file.isEmpty()) file = "playlist";
+        m3uCreate.launch(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("audio/x-mpegurl")
+                .putExtra(Intent.EXTRA_TITLE, file + ".m3u8"));
+    }
+
+    private void finishImport(com.hamo.styrixplayer.data.M3u.Imported imp) {
+        if (isFinishing() || isDestroyed()) return;
+        if (imp.ids.isEmpty()) {
+            new ThemedDialogBuilder(this)
+                    .setTitle("Nothing matched")
+                    .setMessage(imp.total == 0 ? "That file has no songs in it."
+                            : "None of the " + imp.total + " songs in the file were found on this phone.")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        final Db db = Db.get(this);
+        final long id = db.createPlaylist(imp.name);
+        for (Long songId : imp.ids) db.addToPlaylist(id, songId);
+        refreshData();
+        final StringBuilder msg = new StringBuilder("Added ").append(imp.ids.size()).append(" of ")
+                .append(imp.total).append(" songs to \"").append(imp.name).append("\".");
+        if (!imp.missing.isEmpty()) {
+            msg.append("\n\nNot found on this phone:");
+            for (int i = 0; i < imp.missing.size() && i < 8; i++) msg.append("\n\u2022 ").append(imp.missing.get(i));
+            if (imp.missing.size() > 8) msg.append("\n\u2026 and ").append(imp.missing.size() - 8).append(" more");
+        }
+        new ThemedDialogBuilder(this)
+                .setTitle("Playlist imported")
+                .setMessage(msg.toString())
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
                     result -> loadSongs());
@@ -442,10 +520,19 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         // playlists FAB
         FloatingActionButton fab = findViewById(R.id.fab_new_playlist);
         Anim.pressable(fab);
-        fab.setOnClickListener(v -> SongActions.promptName(this, "New playlist", "", name -> {
-            Db.get(this).createPlaylist(name);
-            refreshData();
-        }));
+        fab.setOnClickListener(v -> new ThemedDialogBuilder(this)
+                .setItems(new String[]{"New playlist", "Import from a file (.m3u / .m3u8)"}, (d, which) -> {
+                    if (which == 1) {
+                        m3uOpen.launch(new String[]{"audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl",
+                                "application/x-mpegurl", "text/plain", "application/octet-stream"});
+                        return;
+                    }
+                    SongActions.promptName(this, "New playlist", "", name -> {
+                        Db.get(this).createPlaylist(name);
+                        refreshData();
+                    });
+                })
+                .show());
 
         // mini-player
         findViewById(R.id.mini_click_area).setOnClickListener(v -> expandPlayer());
@@ -1933,11 +2020,14 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         if (com.hamo.styrixplayer.data.SmartLists.is(openPlaylistId)) return;
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Rename playlist");
-        pm.getMenu().add(0, 2, 1, "Delete playlist");
+        pm.getMenu().add(0, 3, 1, "Export as M3U file");
+        pm.getMenu().add(0, 2, 2, "Delete playlist");
         final long id = openPlaylistId;
         final String name = openPlaylistName;
         pm.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) {
+            if (item.getItemId() == 3) {
+                startExport(id, name);
+            } else if (item.getItemId() == 1) {
                 SongActions.promptName(this, "Rename playlist", name, n -> {
                     Db.get(this).renamePlaylist(id, n);
                     title.setText(n);
@@ -1964,9 +2054,12 @@ public class MainActivity extends BaseActivity implements PlayerFragment.Host {
         if (com.hamo.styrixplayer.data.SmartLists.is(p.id)) return;
         ThemedPopupMenu pm = new ThemedPopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Rename");
-        pm.getMenu().add(0, 2, 1, "Delete");
+        pm.getMenu().add(0, 3, 1, "Export as M3U file");
+        pm.getMenu().add(0, 2, 2, "Delete");
         pm.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) {
+            if (item.getItemId() == 3) {
+                startExport(p.id, p.name);
+            } else if (item.getItemId() == 1) {
                 SongActions.promptName(this, "Rename playlist", p.name, name -> {
                     Db.get(this).renamePlaylist(p.id, name);
                     refreshData();

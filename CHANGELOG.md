@@ -3,6 +3,14 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.58.0
+- New: paste a YouTube link in the YouTube Music search box. A playlist link opens the list, a video link plays the song.
+- New: an opened YouTube playlist has a bar with Play, Shuffle, Download all and Save.
+- New: Save a YouTube playlist to the new Saved tab. Choose "Link only" (the list is fetched live each time) or "All songs" (the track list is kept on your phone, so it still opens if the playlist goes private or you are offline). Long-press a saved list to rename, refresh, switch mode, share or remove it.
+- New: import playlists from .m3u / .m3u8 files (plus button in Playlists) and export any playlist as an .m3u8 file (playlist menu).
+- Fixed: when YouTube was slow, the player showed the placeholder instead of the cover. Cover downloads now retry, and a slow download is no longer remembered as a permanent failure.
+- Fixed: the mini bar could show an old cover for the current song. The cover cache now notices when a song's cover changes.
+
 ## 1.57.5
 - Fixed: the color mesh background was too bright on dark covers and turned white or grey parts of a cover into a muddy brown-grey. The brightness now follows how bright the cover really is, the background is darker with a little more color, and areas without color take the cover's main color instead.
 - Fixed: three faint dots stayed behind at the end of the lyrics. The countdown dots now disappear the moment the last line starts and only ever show above a line that has words.

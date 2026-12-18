@@ -2323,7 +2323,29 @@ private void reloadFromNetwork(long id) {
         final Uri artUri = item.mediaMetadata.artworkUri;
 
         io.execute(() -> {
-            final Bitmap bmp = ArtLoader.decode(getApplicationContext(), songUri, artUri, 768);
+            Bitmap got = ArtLoader.decode(getApplicationContext(), songUri, artUri, 768);
+            // a slow or failed download of a streamed song's cover is tried again (still the same song), instead
+            // of leaving the empty placeholder up for the whole song
+            final boolean net = artUri != null && ("http".equals(artUri.getScheme()) || "https".equals(artUri.getScheme()));
+            if (got == null && net) {
+                // do not leave the previous song's cover up while waiting
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && id.equals(artForId) && art != null) art.setImageResource(R.drawable.ic_art_placeholder);
+                });
+            }
+            for (int attempt = 0; got == null && net && attempt < 3; attempt++) {
+                final long waitMs = attempt == 0 ? 2500 : 6000;
+                try {
+                    for (long w = 0; w < waitMs; w += 250) {
+                        Thread.sleep(250);
+                        if (!id.equals(artForId)) return;       // another song started: give up quickly
+                    }
+                } catch (InterruptedException e) {
+                    return;
+                }
+                got = ArtLoader.decode(getApplicationContext(), songUri, artUri, 768);
+            }
+            final Bitmap bmp = got;
             final int tint = bmp != null ? tintFrom(bmp) : 0;
             final Bitmap blur = bmp != null ? Blur.make(bmp) : null;
             final Bitmap soft = bmp != null ? Blur.soft(bmp) : null;
