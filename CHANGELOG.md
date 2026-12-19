@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.58.1
+- Fixed: Arabic lyrics lost parts of letters and the joins between letters while a word was being sung. The word being sung is now drawn whole, with its letters connected, and nothing is cut off at its edges.
+- Fixed: the word being sung could grow over the words next to it. The neighbouring words are now pushed aside a little to make room, and the line stays inside the screen.
+
 ## 1.58.0
 - New: paste a YouTube link in the YouTube Music search box. A playlist link opens the list, a video link plays the song.
 - New: an opened YouTube playlist has a bar with Play, Shuffle, Download all and Save.
