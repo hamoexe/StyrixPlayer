@@ -3,6 +3,13 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.58.2
+- New: tap a word in the line that is playing (or in a line you just tapped) and the song plays from that word. Tapping any other line still starts from the beginning of that line.
+- Fixed: the first word of a row glued to the word after it while it was being sung (for example "Someonesaid"). A word now only grows into the gap that is really free around it.
+- Fixed: lyrics words jumped around and the whole line slid sideways while singing (the 1.58.1 pushing was too strong). Nothing is pushed now: the word being sung only grows as far as the gap around it allows, so it never touches its neighbours and the text stays still.
+- Fixed: letters with marks on top, like the hamza in أ, were cut off at the top when the line above was the one being sung. Every row is now drawn whole, so nothing is clipped and no row is drawn over another.
+- Fixed: Arabic letters lost their joins while a word was being sung. Arabic words now grow as a whole and are never split into parts, and the cut between a word and its neighbours is made in the middle of the space, not through the letters.
+
 ## 1.58.0
 - New: paste a YouTube link in the YouTube Music search box. A playlist link opens the list, a video link plays the song.
 - New: an opened YouTube playlist has a bar with Play, Shuffle, Download all and Save.

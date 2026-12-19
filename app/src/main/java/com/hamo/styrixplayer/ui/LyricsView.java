@@ -98,6 +98,8 @@ public class LyricsView extends ViewGroup {
         private long growNs;
         private boolean growBusy;
         private StaticLayout layout;
+        private StaticLayout[] rowLay;           // every row as a layout of its own, so no row is ever clipped
+        private float[] rowDy;
         private int layoutW = -1;
         private int baseColor = Color.WHITE;
         private float unsung = 1f;
@@ -200,6 +202,7 @@ public class LyricsView extends ViewGroup {
                         .setLineSpacing(0f, 1.08f)
                         .setIncludePad(false)
                         .build();
+                buildRows(tw);
             }
             setMeasuredDimension(w, layout.getHeight() + 2 * padV);
         }
@@ -226,9 +229,13 @@ public class LyricsView extends ViewGroup {
 
 
         private void solid(Canvas canvas, float a) {
+            solid(canvas, a, 0, layout.getHeight());
+        }
+
+        private void solid(Canvas canvas, float a, int clipTop, int clipBottom) {
             paint.setShader(null);
             paint.setColor(withAlpha(baseColor, a));
-            swell(canvas, layoutW, 0, layout.getHeight());
+            swell(canvas, layoutW, clipTop, clipBottom);
         }
 
         private static float approach(float v, float t, float dt) {
@@ -259,6 +266,25 @@ public class LyricsView extends ViewGroup {
             if (tgtSyl < 0) { growNs = growBusy ? growNs : 0; }
         }
 
+        /** Index of the first syllable of the word under (x, y) (view coordinates), or -1. */
+        int wordAt(float x, float y) {
+            if (sStart == null || layout == null || layout.getLineCount() == 0) return -1;
+            final int j = layout.getLineForVertical(Math.max(0, Math.round(y - padV)));
+            int best = -1;
+            float bestD = Float.MAX_VALUE;
+            for (int q = 0; q < sStart.length; q++) {
+                if (layout.getLineForOffset(sStart[q]) != j) continue;
+                final float[] b = box(sStart[q], sEnd[q]);
+                if (b == null) continue;
+                final float d = x < b[0] ? b[0] - x : (x > b[1] ? x - b[1] : 0f);
+                if (d < bestD) {
+                    bestD = d;
+                    best = q;
+                }
+            }
+            return best < 0 ? -1 : gFirst[best];
+        }
+
         private static float ease(float v) { return v * v * (3f - 2f * v); }
 
         /** {left, right, rowTop, rowBottom, baseline} of chars [s,e) when they sit on one row, else null. */
@@ -279,61 +305,124 @@ public class LyricsView extends ViewGroup {
          * being sung are drawn a little larger: the whole word swells, and the syllable being sung
          * swells a bit more inside it. Scaling is about the word's centre on its baseline.
          */
+        /**
+         * Each row gets its own one-line layout. Drawn without any clip, a row keeps every mark that
+         * sticks out of it (the hamza of أ, a dot, a descender) and two rows never draw over each other.
+         */
+        private void buildRows(int tw) {
+            final int n = layout.getLineCount();
+            rowLay = new StaticLayout[n];
+            rowDy = new float[n];
+            for (int j = 0; j < n; j++) {
+                final int ls = layout.getLineStart(j), le = layout.getLineEnd(j);
+                if (le <= ls) continue;
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                final StaticLayout r = StaticLayout.Builder.obtain(text, ls, le, paint, tw)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setTextDirection(rtl ? TextDirectionHeuristics.RTL : TextDirectionHeuristics.LTR)
+                        .setLineSpacing(0f, 1.08f)
+                        .setIncludePad(false)
+                        .setMaxLines(1)
+                        .build();
+                rowLay[j] = r;
+                rowDy[j] = layout.getLineBaseline(j) - r.getLineBaseline(0);
+            }
+        }
+
+        /** Draws rows a..b, each one whole. */
+        private void drawLines(Canvas canvas, int w, int a, int b) {
+            if (rowLay == null) return;
+            for (int j = Math.max(0, a); j <= b && j < rowLay.length; j++) {
+                if (rowLay[j] == null) continue;
+                canvas.save();
+                canvas.translate(0f, rowDy[j]);
+                rowLay[j].draw(canvas);
+                canvas.restore();
+            }
+        }
+
+        /** Draws the rows between the two y values. The word being sung swells a little, inside the gap around it. */
         private void swell(Canvas canvas, int w, int clipTop, int clipBottom) {
+            final int la = layout.getLineForVertical(Math.max(0, clipTop));
+            final int lb = layout.getLineForVertical(Math.max(clipTop, clipBottom - 1));
             int words = 0;
             if (gFirst != null) {
                 for (int k = 0; k < gFirst.length; k++) if (gFirst[k] == k && wGrow[k] > 0.003f) words++;
             }
             if (words == 0) {
-                canvas.save();
-                canvas.clipRect(0, clipTop, w, clipBottom);
-                layout.draw(canvas);
-                canvas.restore();
+                drawLines(canvas, w, la, lb);
                 return;
             }
+            final float sp = paint.measureText(" ") * 0.5f;     // half a space: the room each side of a word
             final float[][] wb = new float[gFirst.length][];
+            final float[][] room = new float[gFirst.length][];
             canvas.save();
-            canvas.clipRect(0, clipTop, w, clipBottom);
             for (int k = 0; k < gFirst.length; k++) {
                 if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
-                float[] b = box(sStart[k], sEnd[gLast[k]]);
+                final int s = sStart[k], e = sEnd[gLast[k]];
+                float[] b = box(s, e);
                 if (b == null || b[2] < clipTop || b[3] > clipBottom) continue;
+                final int j = layout.getLineForOffset(s);
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                // room before / after the word (in reading order): half a space if a space is there, none if
+                // the next letter touches, plenty at the very start or end of the text
+                final float before = s == 0 ? 1e4f : (Character.isWhitespace(text.charAt(s - 1)) ? sp : 0f);
+                final float after = e >= text.length() ? 1e4f : (Character.isWhitespace(text.charAt(e)) ? sp : 0f);
+                // never more room than there really is: the first / last word of a row touches the view edge
+                final float left = Math.min(rtl ? after : before, Math.max(0f, b[0]));
+                final float right = Math.min(rtl ? before : after, Math.max(0f, w - b[1]));
                 wb[k] = b;
-                canvas.clipOutRect(b[0], b[2], b[1], b[3]);
+                room[k] = new float[]{left, right};
+                canvas.clipOutRect(b[0] - Math.min(left, sp), b[2], b[1] + Math.min(right, sp), b[3]);
             }
-            layout.draw(canvas);
+            drawLines(canvas, w, la, lb);
             canvas.restore();
             for (int k = 0; k < gFirst.length; k++) {
                 final float[] b = wb[k];
                 if (b == null) continue;
-                final float gw = 1f + WORD_GROW * ease(wGrow[k]);
+                final int j = layout.getLineForOffset(sStart[k]);
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                final float width = b[1] - b[0];
+                // never grow into the neighbours: the extra width on each side must fit in the gap there
+                final float fit = (Math.min(room[k][0], sp) + Math.min(room[k][1], sp)) / Math.max(1f, width);
+                final float gw = 1f + Math.min(WORD_GROW * ease(wGrow[k]), fit);
                 final float cx = (b[0] + b[1]) / 2f;
-                // keep the swollen word inside the line: the first / last word of a row would
-                // otherwise grow past the view edge and get its first or last letter cut off
-                final float lo = b[0] - (cx - b[0]) * (gw - 1f), hi = b[1] + (b[1] - cx) * (gw - 1f);
-                final float dx = lo < 0f ? -lo : (hi > w ? w - hi : 0f);
+                // The extra width has to fit in the gaps. When one side has less room than half of it
+                // (first / last word of a row), the word slides the other way so it grows only into
+                // the side that is free. It can no longer grow into the space after it and glue to
+                // the next word.
+                final float extra = (gw - 1f) * width;
+                final float rl = Math.min(room[k][0], sp), rr = Math.min(room[k][1], sp);
+                float gL = Math.min(extra / 2f, rl);          // growth to the left
+                if (extra - gL > rr) gL = extra - rr;         // the right side is tight: grow left instead
+                final float dxFix = extra / 2f - gL;          // scaling grows both sides equally: slide to fix the split
+                final float cl = b[0] - Math.min(room[k][0], sp), cr = b[1] + Math.min(room[k][1], sp);
                 canvas.save();
-                canvas.translate(dx, 0f);
+                canvas.translate(dxFix, 0f);
                 canvas.scale(gw, gw, cx, b[4]);
-                canvas.clipRect(b[0], b[2], b[1], b[3]);
-                for (int q = k; q <= gLast[k]; q++) {
-                    if (sGrow[q] <= 0.003f) continue;
-                    float[] sb = box(sStart[q], sEnd[q]);
-                    if (sb != null) canvas.clipOutRect(sb[0], sb[2], sb[1], sb[3]);
+                canvas.clipRect(cl, b[2], cr, b[3]);
+                // joined Arabic letters are never scaled one by one: that breaks the joins
+                if (!rtl) {
+                    for (int q = k; q <= gLast[k]; q++) {
+                        if (sGrow[q] <= 0.003f) continue;
+                        float[] sb = box(sStart[q], sEnd[q]);
+                        if (sb != null) canvas.clipOutRect(sb[0], sb[2], sb[1], sb[3]);
+                    }
                 }
-                layout.draw(canvas);
+                drawLines(canvas, w, j, j);
                 canvas.restore();
+                if (rtl) continue;
                 for (int q = k; q <= gLast[k]; q++) {
                     if (sGrow[q] <= 0.003f) continue;
                     float[] sb = box(sStart[q], sEnd[q]);
                     if (sb == null) continue;
                     final float gs = 1f + SYL_GROW * ease(sGrow[q]);
                     canvas.save();
-                    canvas.translate(dx, 0f);
+                    canvas.translate(dxFix, 0f);
                     canvas.scale(gw, gw, cx, b[4]);
                     canvas.scale(gs, gs, (sb[0] + sb[1]) / 2f, sb[4]);
                     canvas.clipRect(sb[0], sb[2], sb[1], sb[3]);
-                    layout.draw(canvas);
+                    drawLines(canvas, w, j, j);
                     canvas.restore();
                 }
             }
@@ -384,13 +473,6 @@ public class LyricsView extends ViewGroup {
             final int top = layout.getLineTop(j);
             final int bottom = layout.getLineBottom(j);
 
-            if (top > 0) {
-                canvas.save();
-                canvas.clipRect(0, 0, w, top);
-                solid(canvas, 1f);
-                canvas.restore();
-            }
-
             paint.setColor(Color.BLACK);
             paint.setAlpha(255);
             paint.setShader(grad);
@@ -398,11 +480,11 @@ public class LyricsView extends ViewGroup {
             paint.setShader(null);
             paint.setAlpha(255);
 
+            if (top > 0) {
+                solid(canvas, 1f, 0, top);
+            }
             if (bottom < h) {
-                canvas.save();
-                canvas.clipRect(0, bottom, w, h);
-                solid(canvas, unsung);
-                canvas.restore();
+                solid(canvas, unsung, bottom, h);
             }
         }
     }
@@ -1568,7 +1650,7 @@ public class LyricsView extends ViewGroup {
                         vt.computeCurrentVelocity(1000);
                         flingV = -vt.getYVelocity();
                     } else if (!moved && !longFired) {
-                        handleTap(e.getY());
+                        handleTap(e.getX(), e.getY());
                     }
                 }
                 if (vt != null) {
@@ -1583,7 +1665,7 @@ public class LyricsView extends ViewGroup {
         }
     }
 
-    private void handleTap(float y) {
+    private void handleTap(float x, float y) {
         final Callbacks c = cb;
         if (c == null || !synced) return;
         for (int i = 0; i < views.size(); i++) {
@@ -1594,6 +1676,17 @@ public class LyricsView extends ViewGroup {
             float bottom = top + v.getHeight() * scaleY;
             if (y >= top && y <= bottom) {
                 userMode = false;
+                // A tap on a word of the line that is already current (for example the line you
+                // just tapped) plays from that word. Any other line starts from its beginning.
+                final LrcParser.Syl[] sy = lines.get(i).syl;
+                if (sy != null && i == stableLineIdx) {
+                    final int wk = v.wordAt(x - v.getLeft(), y - drawnTop[i]);
+                    if (wk >= 0 && wk < sy.length) {
+                        c.onSeek(Math.max(0, sy[wk].timeMs + offsetMs));
+                        kick();
+                        return;
+                    }
+                }
                 c.onSeek(Math.max(0, lines.get(i).timeMs + offsetMs));
                 kick();
                 return;
