@@ -3,6 +3,11 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.58.2
+- Fixed: lyrics words jumped around and the whole line slid sideways while singing (the 1.58.1 pushing was too strong). Nothing is pushed now: the word being sung only grows as far as the gap around it allows, so it never touches its neighbours and the text stays still.
+- Fixed: letters with marks on top, like the hamza in أ, were cut off at the top when the line above was the one being sung. Rows now overlap a little when drawn.
+- Fixed: Arabic letters lost their joins while a word was being sung. Arabic words now grow as a whole and are never split into parts, and the cut between a word and its neighbours is made in the middle of the space, not through the letters.
+
 ## 1.58.0
 - New: paste a YouTube link in the YouTube Music search box. A playlist link opens the list, a video link plays the song.
 - New: an opened YouTube playlist has a bar with Play, Shuffle, Download all and Save.
