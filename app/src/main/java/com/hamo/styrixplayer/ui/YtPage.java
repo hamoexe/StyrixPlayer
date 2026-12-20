@@ -1072,6 +1072,7 @@ final class YtPage {
         bg.setColor(fill);
         bg.setCornerRadius(8 * d);
         tv.setBackground(bg);
+        tv.setTag("video_pill");
         tv.setText("VIDEO");
         tv.setTextColor(ink);
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);

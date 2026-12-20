@@ -89,6 +89,7 @@ public class LyricsView extends ViewGroup {
     private static final class LineView extends View {
         private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final String text;
+        private final CharSequence shown;   // the same text, with spans for how it is drawn
         private final int padV;
         private final float edge;
         private final int[] sStart, sEnd;       // per word, trailing spaces trimmed (null = no word sync)
@@ -98,6 +99,8 @@ public class LyricsView extends ViewGroup {
         private long growNs;
         private boolean growBusy;
         private StaticLayout layout;
+        private StaticLayout[] rowLay;           // every row as a layout of its own, so no row is ever clipped
+        private float[] rowDy;
         private int layoutW = -1;
         private int baseColor = Color.WHITE;
         private float unsung = 1f;
@@ -110,6 +113,7 @@ public class LyricsView extends ViewGroup {
         LineView(Context c, String text, LrcParser.Syl[] syl, float textPx, int padV, float edge) {
             super(c);
             this.text = text;
+            this.shown = NameCover.apply(text);
             this.padV = padV;
             this.edge = edge;
             paint.setTextSize(textPx);
@@ -194,12 +198,13 @@ public class LyricsView extends ViewGroup {
             int tw = Math.max(1, w);
             if (layout == null || layoutW != tw) {
                 layoutW = tw;
-                layout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, tw)
+                layout = StaticLayout.Builder.obtain(shown, 0, text.length(), paint, tw)
                         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                         .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
                         .setLineSpacing(0f, 1.08f)
                         .setIncludePad(false)
                         .build();
+                buildRows(tw);
             }
             setMeasuredDimension(w, layout.getHeight() + 2 * padV);
         }
@@ -226,9 +231,13 @@ public class LyricsView extends ViewGroup {
 
 
         private void solid(Canvas canvas, float a) {
+            solid(canvas, a, 0, layout.getHeight());
+        }
+
+        private void solid(Canvas canvas, float a, int clipTop, int clipBottom) {
             paint.setShader(null);
             paint.setColor(withAlpha(baseColor, a));
-            swell(canvas, layoutW, 0, layout.getHeight());
+            swell(canvas, layoutW, clipTop, clipBottom);
         }
 
         private static float approach(float v, float t, float dt) {
@@ -259,6 +268,25 @@ public class LyricsView extends ViewGroup {
             if (tgtSyl < 0) { growNs = growBusy ? growNs : 0; }
         }
 
+        /** Index of the first syllable of the word under (x, y) (view coordinates), or -1. */
+        int wordAt(float x, float y) {
+            if (sStart == null || layout == null || layout.getLineCount() == 0) return -1;
+            final int j = layout.getLineForVertical(Math.max(0, Math.round(y - padV)));
+            int best = -1;
+            float bestD = Float.MAX_VALUE;
+            for (int q = 0; q < sStart.length; q++) {
+                if (layout.getLineForOffset(sStart[q]) != j) continue;
+                final float[] b = box(sStart[q], sEnd[q]);
+                if (b == null) continue;
+                final float d = x < b[0] ? b[0] - x : (x > b[1] ? x - b[1] : 0f);
+                if (d < bestD) {
+                    bestD = d;
+                    best = q;
+                }
+            }
+            return best < 0 ? -1 : gFirst[best];
+        }
+
         private static float ease(float v) { return v * v * (3f - 2f * v); }
 
         /** {left, right, rowTop, rowBottom, baseline} of chars [s,e) when they sit on one row, else null. */
@@ -275,161 +303,131 @@ public class LyricsView extends ViewGroup {
         }
 
         /**
-         * Draws the text (paint already set) inside the rows [clipTop, clipBottom]. The word being
-         * sung swells a little; the words next to it are pushed aside by the extra width so it never
-         * lands on top of them. Swollen words are drawn as whole text runs, not clipped boxes, so
-         * Arabic letters keep their joins and nothing is cut off at the word edges.
+         * Draws the text (paint already set) inside the rows [clipTop, clipBottom]. Words that are
+         * being sung are drawn a little larger: the whole word swells, and the syllable being sung
+         * swells a bit more inside it. Scaling is about the word's centre on its baseline.
          */
-        private void swell(Canvas canvas, int w, int clipTop, int clipBottom) {
-            int words = 0;
-            if (gFirst != null) {
-                for (int k = 0; k < gFirst.length; k++) if (gFirst[k] == k && wGrow[k] > 0.003f) words++;
+        /**
+         * Each row gets its own one-line layout. Drawn without any clip, a row keeps every mark that
+         * sticks out of it (the hamza of أ, a dot, a descender) and two rows never draw over each other.
+         */
+        private void buildRows(int tw) {
+            final int n = layout.getLineCount();
+            rowLay = new StaticLayout[n];
+            rowDy = new float[n];
+            for (int j = 0; j < n; j++) {
+                final int ls = layout.getLineStart(j), le = layout.getLineEnd(j);
+                if (le <= ls) continue;
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                final StaticLayout r = StaticLayout.Builder.obtain(shown, ls, le, paint, tw)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setTextDirection(rtl ? TextDirectionHeuristics.RTL : TextDirectionHeuristics.LTR)
+                        .setLineSpacing(0f, 1.08f)
+                        .setIncludePad(false)
+                        .setMaxLines(1)
+                        .build();
+                rowLay[j] = r;
+                rowDy[j] = layout.getLineBaseline(j) - r.getLineBaseline(0);
             }
-            final int H = layout.getHeight();
-            final int rows = layout.getLineCount();
-            final int top = clipTop <= 0 ? -padV : clipTop;     // room for marks above / below the text
-            final int bot = clipBottom >= H ? H + padV : clipBottom;
-            final boolean[] manual = new boolean[rows];
-            boolean any = false;
-            if (words > 0) {
-                for (int k = 0; k < gFirst.length; k++) {
-                    if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
-                    final int s = sStart[k], e = sEnd[gLast[k]];
-                    final int j = layout.getLineForOffset(s);
-                    if (layout.getLineForOffset(Math.max(s, e - 1)) != j) continue;
-                    if (layout.getLineTop(j) < clipTop || layout.getLineBottom(j) > clipBottom) continue;
-                    if (!manual[j] && uniformDir(j)) { manual[j] = true; any = true; }
-                }
-            }
-            canvas.save();
-            canvas.clipRect(0, top, w, bot);
-            if (any) {
-                for (int j = 0; j < rows; j++) {
-                    if (!manual[j]) continue;
-                    canvas.clipOutRect(0, j == 0 ? -padV : layout.getLineTop(j), w,
-                            j == rows - 1 ? H + padV : layout.getLineBottom(j));
-                }
-            }
-            layout.draw(canvas);
-            canvas.restore();
-            if (!any) return;
-            for (int j = 0; j < rows; j++) if (manual[j]) drawRow(canvas, j, w);
         }
 
-        /** True when every letter of row j runs in the row's own direction (no mixed Arabic / Latin). */
-        private boolean uniformDir(int j) {
-            final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
-            final int le = layout.getLineEnd(j);
-            for (int i = layout.getLineStart(j); i < le; i++) {
-                if (Character.isWhitespace(text.charAt(i))) continue;
-                if (layout.isRtlCharAt(i) != rtl) return false;
-            }
-            return true;
-        }
-
-        private float edgeX(int off, int j, int le, boolean rtl, boolean isEnd) {
-            if (isEnd && off >= le) return rtl ? layout.getLineLeft(j) : layout.getLineRight(j);
-            return layout.getPrimaryHorizontal(off);
-        }
-
-        /** Draws row j with its swollen words scaled and everything else pushed out of their way. */
-        private void drawRow(Canvas canvas, int j, int w) {
-            final int ls = layout.getLineStart(j), le = layout.getLineEnd(j);
-            final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
-            final float base = layout.getLineBaseline(j);
-            // segments: {from, to, scale, left, right, shift, wordIndex (-1 = plain text)}
-            final ArrayList<float[]> seg = new ArrayList<>();
-            int cur = ls;
-            for (int k = 0; k < gFirst.length; k++) {
-                if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
-                final int s = sStart[k], e = sEnd[gLast[k]];
-                if (s < cur || e > le || layout.getLineForOffset(s) != j) continue;
-                if (layout.getLineForOffset(Math.max(s, e - 1)) != j) continue;
-                if (s > cur) seg.add(new float[]{cur, s, 1f, 0, 0, 0, -1});
-                seg.add(new float[]{s, e, 1f + WORD_GROW * ease(wGrow[k]), 0, 0, 0, k});
-                cur = e;
-            }
-            if (cur < le) seg.add(new float[]{cur, le, 1f, 0, 0, 0, -1});
-            for (float[] g : seg) {
-                final float x0 = edgeX((int) g[0], j, le, rtl, false);
-                final float x1 = edgeX((int) g[1], j, le, rtl, true);
-                g[3] = Math.min(x0, x1);
-                g[4] = Math.max(x0, x1);
-            }
-            float minL = Float.MAX_VALUE, maxR = -Float.MAX_VALUE;
-            for (float[] g : seg) {
-                final float c = (g[3] + g[4]) / 2f;
-                float shift = 0f;
-                for (float[] o : seg) {
-                    if (o == g || o[6] < 0) continue;
-                    final float half = (o[2] - 1f) * (o[4] - o[3]) / 2f;
-                    shift += c > (o[3] + o[4]) / 2f ? half : -half;
-                }
-                g[5] = shift;
-                final float grow = g[6] >= 0 ? (g[2] - 1f) * (g[4] - g[3]) / 2f : 0f;
-                if (g[6] >= 0 || g[4] - g[3] > 2f) {
-                    minL = Math.min(minL, g[3] + shift - grow);
-                    maxR = Math.max(maxR, g[4] + shift + grow);
-                }
-            }
-            float dx = 0f;
-            if (maxR - minL <= w) dx = minL < 0f ? -minL : (maxR > w ? w - maxR : 0f);
-            for (float[] g : seg) {
-                final int a = (int) g[0], b = (int) g[1];
+        /** Draws rows a..b, each one whole. */
+        private void drawLines(Canvas canvas, int w, int a, int b) {
+            if (rowLay == null) return;
+            for (int j = Math.max(0, a); j <= b && j < rowLay.length; j++) {
+                if (rowLay[j] == null) continue;
                 canvas.save();
-                canvas.translate(g[5] + dx, 0f);
-                if (g[6] < 0) {
-                    canvas.drawTextRun(text, a, b, ls, le, g[3], base, rtl, paint);
-                } else {
-                    drawWord(canvas, (int) g[6], g[2], g[3], g[4], ls, le, j, rtl, base);
-                }
+                canvas.translate(0f, rowDy[j]);
+                rowLay[j].draw(canvas);
                 canvas.restore();
             }
         }
 
-        private void drawWord(Canvas canvas, int k, float gw, float l, float r,
-                              int ls, int le, int j, boolean rtl, float base) {
-            final int s = sStart[k], e = sEnd[gLast[k]];
-            canvas.save();
-            canvas.scale(gw, gw, (l + r) / 2f, base);
-            boolean syl = false;
-            if (!rtl && gLast[k] > k) {      // joined Arabic letters are never scaled one by one
-                for (int q = k; q <= gLast[k]; q++) if (sGrow[q] > 0.003f) syl = true;
+        /** Draws the rows between the two y values. The word being sung swells a little, inside the gap around it. */
+        private void swell(Canvas canvas, int w, int clipTop, int clipBottom) {
+            final int la = layout.getLineForVertical(Math.max(0, clipTop));
+            final int lb = layout.getLineForVertical(Math.max(clipTop, clipBottom - 1));
+            int words = 0;
+            if (gFirst != null) {
+                for (int k = 0; k < gFirst.length; k++) if (gFirst[k] == k && wGrow[k] > 0.003f) words++;
             }
-            if (!syl) {
-                canvas.drawTextRun(text, s, e, ls, le, l, base, rtl, paint);
-            } else {
-                final int n = gLast[k] - k + 1;
-                final int[] from = new int[n], to = new int[n];
-                final float[] sl = new float[n], sr = new float[n], sc = new float[n];
-                for (int i = 0; i < n; i++) {
-                    final int q = k + i;
-                    from[i] = sStart[q];
-                    to[i] = q < gLast[k] ? sStart[q + 1] : e;
-                    final float x0 = layout.getPrimaryHorizontal(from[i]);
-                    final float x1 = (to[i] < le && layout.getLineForOffset(to[i]) == j)
-                            ? layout.getPrimaryHorizontal(to[i]) : r;
-                    sl[i] = Math.min(x0, x1);
-                    sr[i] = Math.max(x0, x1);
-                    sc[i] = 1f + SYL_GROW * ease(sGrow[q]);
-                }
-                for (int i = 0; i < n; i++) {
-                    if (to[i] <= from[i]) continue;
-                    final float c = (sl[i] + sr[i]) / 2f;
-                    float shift = 0f;
-                    for (int o = 0; o < n; o++) {
-                        if (o == i) continue;
-                        final float half = (sc[o] - 1f) * (sr[o] - sl[o]) / 2f;
-                        shift += c > (sl[o] + sr[o]) / 2f ? half : -half;
+            if (words == 0) {
+                drawLines(canvas, w, la, lb);
+                return;
+            }
+            final float sp = paint.measureText(" ") * 0.5f;     // half a space: the room each side of a word
+            final float[][] wb = new float[gFirst.length][];
+            final float[][] room = new float[gFirst.length][];
+            canvas.save();
+            for (int k = 0; k < gFirst.length; k++) {
+                if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
+                final int s = sStart[k], e = sEnd[gLast[k]];
+                float[] b = box(s, e);
+                if (b == null || b[2] < clipTop || b[3] > clipBottom) continue;
+                final int j = layout.getLineForOffset(s);
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                // room before / after the word (in reading order): half a space if a space is there, none if
+                // the next letter touches, plenty at the very start or end of the text
+                final float before = s == 0 ? 1e4f : (Character.isWhitespace(text.charAt(s - 1)) ? sp : 0f);
+                final float after = e >= text.length() ? 1e4f : (Character.isWhitespace(text.charAt(e)) ? sp : 0f);
+                // never more room than there really is: the first / last word of a row touches the view edge
+                final float left = Math.min(rtl ? after : before, Math.max(0f, b[0]));
+                final float right = Math.min(rtl ? before : after, Math.max(0f, w - b[1]));
+                wb[k] = b;
+                room[k] = new float[]{left, right};
+                canvas.clipOutRect(b[0] - Math.min(left, sp), b[2], b[1] + Math.min(right, sp), b[3]);
+            }
+            drawLines(canvas, w, la, lb);
+            canvas.restore();
+            for (int k = 0; k < gFirst.length; k++) {
+                final float[] b = wb[k];
+                if (b == null) continue;
+                final int j = layout.getLineForOffset(sStart[k]);
+                final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+                final float width = b[1] - b[0];
+                // never grow into the neighbours: the extra width on each side must fit in the gap there
+                final float fit = (Math.min(room[k][0], sp) + Math.min(room[k][1], sp)) / Math.max(1f, width);
+                final float gw = 1f + Math.min(WORD_GROW * ease(wGrow[k]), fit);
+                final float cx = (b[0] + b[1]) / 2f;
+                // The extra width has to fit in the gaps. When one side has less room than half of it
+                // (first / last word of a row), the word slides the other way so it grows only into
+                // the side that is free. It can no longer grow into the space after it and glue to
+                // the next word.
+                final float extra = (gw - 1f) * width;
+                final float rl = Math.min(room[k][0], sp), rr = Math.min(room[k][1], sp);
+                float gL = Math.min(extra / 2f, rl);          // growth to the left
+                if (extra - gL > rr) gL = extra - rr;         // the right side is tight: grow left instead
+                final float dxFix = extra / 2f - gL;          // scaling grows both sides equally: slide to fix the split
+                final float cl = b[0] - Math.min(room[k][0], sp), cr = b[1] + Math.min(room[k][1], sp);
+                canvas.save();
+                canvas.translate(dxFix, 0f);
+                canvas.scale(gw, gw, cx, b[4]);
+                canvas.clipRect(cl, b[2], cr, b[3]);
+                // joined Arabic letters are never scaled one by one: that breaks the joins
+                if (!rtl) {
+                    for (int q = k; q <= gLast[k]; q++) {
+                        if (sGrow[q] <= 0.003f) continue;
+                        float[] sb = box(sStart[q], sEnd[q]);
+                        if (sb != null) canvas.clipOutRect(sb[0], sb[2], sb[1], sb[3]);
                     }
+                }
+                drawLines(canvas, w, j, j);
+                canvas.restore();
+                if (rtl) continue;
+                for (int q = k; q <= gLast[k]; q++) {
+                    if (sGrow[q] <= 0.003f) continue;
+                    float[] sb = box(sStart[q], sEnd[q]);
+                    if (sb == null) continue;
+                    final float gs = 1f + SYL_GROW * ease(sGrow[q]);
                     canvas.save();
-                    canvas.translate(shift, 0f);
-                    canvas.scale(sc[i], sc[i], c, base);
-                    canvas.drawTextRun(text, from[i], to[i], ls, le, sl[i], base, rtl, paint);
+                    canvas.translate(dxFix, 0f);
+                    canvas.scale(gw, gw, cx, b[4]);
+                    canvas.scale(gs, gs, (sb[0] + sb[1]) / 2f, sb[4]);
+                    canvas.clipRect(sb[0], sb[2], sb[1], sb[3]);
+                    drawLines(canvas, w, j, j);
                     canvas.restore();
                 }
             }
-            canvas.restore();
         }
 
         private void partial(Canvas canvas) {
@@ -477,13 +475,6 @@ public class LyricsView extends ViewGroup {
             final int top = layout.getLineTop(j);
             final int bottom = layout.getLineBottom(j);
 
-            if (top > 0) {
-                canvas.save();
-                canvas.clipRect(0, 0, w, top);
-                solid(canvas, 1f);
-                canvas.restore();
-            }
-
             paint.setColor(Color.BLACK);
             paint.setAlpha(255);
             paint.setShader(grad);
@@ -491,11 +482,11 @@ public class LyricsView extends ViewGroup {
             paint.setShader(null);
             paint.setAlpha(255);
 
+            if (top > 0) {
+                solid(canvas, 1f, 0, top);
+            }
             if (bottom < h) {
-                canvas.save();
-                canvas.clipRect(0, bottom, w, h);
-                solid(canvas, unsung);
-                canvas.restore();
+                solid(canvas, unsung, bottom, h);
             }
         }
     }
@@ -544,6 +535,8 @@ public class LyricsView extends ViewGroup {
     private int stableLineIdx = -1;
     private double stableLinePos = Double.NaN;
     private double clockPos, clockT;
+    private double seekTarget = Double.NaN, seekAtMs, candPos, candT;
+    private int candN;
     private boolean clockValid;
 
     private final float density;
@@ -559,7 +552,8 @@ public class LyricsView extends ViewGroup {
 
     // touch
     private boolean touching, moved, longFired;
-    private float downY, lastY, flingV;
+    private float downX, downY, lastX, lastY, flingV;
+    private long downMs;
     private long lastTouchMs;
     @Nullable private VelocityTracker vt;
 
@@ -1509,20 +1503,66 @@ public class LyricsView extends ViewGroup {
      */
     private double clock(Callbacks c, double frameMs) {
         final double raw = c.positionMs();
-        if (!c.isPlaying()) {
+        final boolean playing = c.isPlaying();
+        // Right after a seek the player keeps reporting its old position for a moment, or flips
+        // between old and new. Trust the seek target until the player agrees with it.
+        if (!Double.isNaN(seekTarget)) {
+            final double expect = seekTarget + (playing ? (frameMs - seekAtMs) * c.speed() : 0);
+            if (Math.abs(raw - expect) < 350 || frameMs - seekAtMs > 2000) {
+                seekTarget = Double.NaN;
+            } else {
+                clockPos = expect;
+                clockT = frameMs;
+                clockValid = playing;
+                candN = 0;
+                return expect;
+            }
+        }
+        if (!playing) {
             clockValid = false;
             return raw;
         }
         double pred = raw;
         if (clockValid && frameMs - clockT < 250) {
             pred = clockPos + (frameMs - clockT) * c.speed();
-            double err = raw - pred;
-            pred = Math.abs(err) > 150 ? raw : pred + err * 0.08;
+            final double err = raw - pred;
+            if (Math.abs(err) > 400) {
+                // Far from where we expect: probably a seek we were not told about. Believe it only
+                // once the player reports the same place a few frames in a row; a reading that
+                // jumps around is ignored.
+                if (candN > 0 && Math.abs(raw - (candPos + (frameMs - candT) * c.speed())) < 120) candN++;
+                else candN = 1;
+                candPos = raw;
+                candT = frameMs;
+                if (candN >= 3) {
+                    pred = raw;
+                    candN = 0;
+                }
+            } else {
+                // The player's position arrives in steps (and runs slow between them at speeds other
+                // than 1x), so following it closely makes the scroll and the word sweep wobble up and
+                // down about twice a second. Move toward it slowly (about 0.6 s) instead: smooth, and
+                // it never steps backwards by a visible amount.
+                candN = 0;
+                final double dtMs = Math.min(64.0, frameMs - clockT);
+                pred += err * (1.0 - Math.exp(-dtMs / 600.0));
+            }
         }
         clockPos = pred;
         clockT = frameMs;
         clockValid = true;
         return pred;
+    }
+
+    /** Tell the view the song was just moved to posMs, so it does not follow the player's stale position meanwhile. */
+    public void hintSeek(long posMs) {
+        seekTarget = posMs;
+        seekAtMs = System.nanoTime() / 1_000_000.0;
+        clockPos = posMs;
+        clockT = seekAtMs;
+        clockValid = true;
+        candN = 0;
+        kick();
     }
 
     /** True if the text has anything a person can read (a letter or a digit). Blank, space-only or symbol-only does not. */
@@ -1623,19 +1663,22 @@ public class LyricsView extends ViewGroup {
                 touching = true;
                 moved = false;
                 longFired = false;
+                downX = lastX = e.getX();
                 downY = lastY = e.getY();
+                downMs = SystemClock.uptimeMillis();
                 flingV = 0f;
                 lastTouchMs = SystemClock.uptimeMillis();
                 if (vt != null) vt.recycle();
                 vt = VelocityTracker.obtain();
                 vt.addMovement(e);
-                postDelayed(longPress, 550);
+                postDelayed(longPress, 700);
                 return true;
 
             case MotionEvent.ACTION_MOVE:
+                lastX = e.getX();
                 if (vt != null) vt.addMovement(e);
                 if (!moved) {
-                    if (Math.abs(e.getY() - downY) > touchSlop) {
+                    if (Math.abs(e.getY() - downY) > touchSlop * 1.6f) {   // a thumb tap wobbles: don't call it a scroll too early
                         moved = true;
                         removeCallbacks(longPress);
                         userMode = true;
@@ -1660,9 +1703,15 @@ public class LyricsView extends ViewGroup {
                         vt.addMovement(e);
                         vt.computeCurrentVelocity(1000);
                         flingV = -vt.getYVelocity();
-                    } else if (!moved && !longFired) {
-                        handleTap(e.getY());
+                    } else if (!moved && !longFired
+                            && Math.hypot(e.getX() - downX, e.getY() - downY) < touchSlop * 2.5f) {
+                        handleTap(e.getX(), e.getY());
                     }
+                } else if (!moved && !longFired && SystemClock.uptimeMillis() - downMs < 350
+                        && Math.hypot(lastX - downX, lastY - downY) < touchSlop * 1.2f) {
+                    // A parent view took the touch away from a short, still tap (the player's own
+                    // swipe gestures do this): it was still a tap, so don't lose it.
+                    handleTap(downX, downY);
                 }
                 if (vt != null) {
                     vt.recycle();
@@ -1676,17 +1725,44 @@ public class LyricsView extends ViewGroup {
         }
     }
 
-    private void handleTap(float y) {
+    private void handleTap(float x, float y) {
         final Callbacks c = cb;
         if (c == null || !synced) return;
+        // Find the line under the finger. A tap that lands in the gap between two lines, or a little
+        // above / below a line, counts for the nearest line: lines are thin and thumbs are not.
+        final float reach = dp(30);
+        int hit = -1;
+        float hitD = Float.MAX_VALUE;
         for (int i = 0; i < views.size(); i++) {
             LineView v = views.get(i);
-            if (curA[i] < 0.3f) continue;              // a closed backing slot or a faded-out line can't be hit
+            if (curA[i] < 0.12f) continue;   // a closed backing slot or a faded-out line can't be hit
             float scaleY = Math.max(0.01f, Math.min(1f, curS[i]));
             float top = drawnTop[i] + v.getHeight() * (1f - scaleY) * 0.5f;
             float bottom = top + v.getHeight() * scaleY;
-            if (y >= top && y <= bottom) {
+            float d = y < top ? top - y : (y > bottom ? y - bottom : 0f);
+            if (d < hitD) {
+                hitD = d;
+                hit = i;
+            }
+        }
+        if (hit >= 0 && hitD <= reach) {
+            final int i = hit;
+            final LineView v = views.get(i);
+            {
                 userMode = false;
+                // A tap on a word of the line that is already current (for example the line you
+                // just tapped) plays from that word. Any other line starts from its beginning.
+                final LrcParser.Syl[] sy = lines.get(i).syl;
+                if (sy != null && i == stableLineIdx) {
+                    final int wk = v.wordAt(x - v.getLeft(), y - drawnTop[i]);
+                    if (wk >= 0 && wk < sy.length) {
+                        hintSeek(Math.max(0, sy[wk].timeMs + offsetMs));
+                        c.onSeek(Math.max(0, sy[wk].timeMs + offsetMs));
+                        kick();
+                        return;
+                    }
+                }
+                hintSeek(Math.max(0, lines.get(i).timeMs + offsetMs));
                 c.onSeek(Math.max(0, lines.get(i).timeMs + offsetMs));
                 kick();
                 return;

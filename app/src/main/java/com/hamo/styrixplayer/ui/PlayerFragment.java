@@ -590,6 +590,7 @@ public class PlayerFragment extends Fragment {
             public void onStopTrackingTouch(@NonNull Slider slider) {
                 dragging = false;
                 if (controller != null) controller.seekTo((long) slider.getValue());
+                if (lyricsView != null) lyricsView.hintSeek((long) slider.getValue());
                 updateProgress();
             }
         });
@@ -714,12 +715,14 @@ public class PlayerFragment extends Fragment {
     private void refreshPanel() {
         if (panelBg == null || view == null) return;
         panelBg.invalidateSelf();
-        view.postDelayed(() -> {
-            if (panelBg != null) panelBg.invalidateSelf();
-        }, 300);
-        view.postDelayed(() -> {
-            if (panelBg != null) panelBg.invalidateSelf();
-        }, 600);
+        final long until = android.os.SystemClock.uptimeMillis() + 900;
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (panelBg == null || view == null) return;
+            panelBg.invalidateSelf();
+            if (android.os.SystemClock.uptimeMillis() < until) view.postOnAnimation(tick[0]);
+        };
+        view.postOnAnimation(tick[0]);
     }
 
     /** True while the big cover is meant to be on screen (not under the lyrics, not replaced by the video). */

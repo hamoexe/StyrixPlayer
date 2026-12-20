@@ -69,10 +69,12 @@ public class SettingsActivity extends BaseActivity {
                         })
                         .show());
 
-        final TextView colorValue = addValueRow("Custom color",
-                "Used by Custom color, and as the starting color for Ambient",
-                hex(AppTheme.customColor(this)));
-        ((View) colorValue.getParent()).setOnClickListener(v -> pickColor(colorValue));
+        if (AppTheme.mode(this) == AppTheme.MODE_CUSTOM) {
+            final TextView colorValue = addValueRow("Custom color",
+                    "The color the app uses",
+                    hex(AppTheme.customColor(this)));
+            ((View) colorValue.getParent()).setOnClickListener(v -> pickColor(colorValue));
+        }
 
         final TextView iconValue = addValueRow("App icon", "Change the icon on your home screen",
                 com.hamo.styrixplayer.AppIcons.NAMES[com.hamo.styrixplayer.AppIcons.current(this)]);
@@ -178,17 +180,20 @@ public class SettingsActivity extends BaseActivity {
                         + "It still pauses when the headphones it plays on are taken out and continues when the same ones "
                         + "connect again, and pauses while the phone rings or is in a call, continuing when the call ends.",
                 Prefs.NO_INTERRUPT, false);
-        addSwitch("Smooth speed changes",
-                "Speed eases to the new value like a turntable, with a small swing past it, instead of jumping.", Prefs.SMOOTH_SPEED, true);
-        addSwitch("Skip silence",
-                "Cuts long quiet stretches inside songs, like silent gaps and pauses. Crossfade timing can be a little less exact.",
-                Prefs.SKIP_SILENCE, false);
+        addSwitch("Resume where you left off",
+                "Restore your queue and position when the app starts", Prefs.RESUME, true);
+        addSwitch("Remember speed per song",
+                "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
+        addInvertedSwitch("Pitch changes with speed",
+                "On: classic slowed / sped-up sound. Off: original pitch.", Prefs.KEEP_PITCH, true);
+
         addHeadsetRow("Headset: double press", "Two quick presses of the headset or car button", Prefs.HS_DOUBLE, "next");
         addHeadsetRow("Headset: triple press", "Three quick presses", Prefs.HS_TRIPLE, "prev");
         addHeadsetRow("Headset: press and hold", "Holding the button down (some headsets send this to the voice assistant instead)",
                 Prefs.HS_LONG, "none");
-        addSwitch("Resume where you left off",
-                "Restore your queue and position when the app starts", Prefs.RESUME, true);
+
+        // ----- Audio -----
+        addSection("Audio");
         final TextView xfValue = addValueRow("Crossfade",
                 "Blends the end of a song into the next one. Off keeps gapless playback. "
                         + "Turn it off if you prefer gapless.", xfLabel());
@@ -196,13 +201,6 @@ public class SettingsActivity extends BaseActivity {
         addSwitch("Also fade when I skip",
                 "Crossfade when you tap next, previous or pick a song. Off: skipping is instant, and only the end of a song fades.",
                 Prefs.XF_SKIP, false);
-        final View xfLog = inflateRow("Crossfade log",
-                "What the crossfade did during the last songs. Send it if a fade sounds wrong.");
-        xfLog.setOnClickListener(v -> new ThemedDialogBuilder(this)
-                .setTitle("Crossfade log")
-                .setMessage(com.hamo.styrixplayer.playback.Crossfader.log())
-                .setPositiveButton("OK", null)
-                .show());
         addSwitch("Normalize volume",
                 "Brings quiet and loud songs to the same loudness. Each local song is measured once in the "
                         + "background, so a new song may play unchanged for a few seconds.",
@@ -217,31 +215,28 @@ public class SettingsActivity extends BaseActivity {
             normSummary.removeCallbacks(normPoll);
             normSummary.post(normPoll);
         });
-        addSwitch("Remember speed per song",
-                "Each song keeps the playback speed you set for it", Prefs.SPEED_PER_TRACK, false);
+        addSwitch("Skip silence",
+                "Cuts long quiet stretches inside songs, like silent gaps and pauses. Crossfade timing can be a little less exact.",
+                Prefs.SKIP_SILENCE, false);
+
+        // ----- Lyrics -----
+        addSection("Lyrics");
         addLocalLyricsSwitch();
         addSwitch("Lyrics in the car",
                 "While Android Auto is connected, the current lyric line is shown as the song title.",
                 Prefs.CAR_LYRICS, true);
-        final View artLog = inflateRow("Car cover log",
-                "Which covers Android Auto asked for and what happened. Send it if covers are missing in the car.");
-        artLog.setOnClickListener(v -> new ThemedDialogBuilder(this)
-                .setTitle("Car cover log")
-                .setMessage(com.hamo.styrixplayer.playback.ArtProvider.log())
-                .setPositiveButton("OK", null)
-                .show());
-        addSwitch("Most played part",
-                "Shows a small graph above the seek bar of the parts of a song you replay most.",
-                Prefs.HEATMAP, true);
+
+        // ----- Player -----
+        addSection("Player");
+        addSwitch("Color mesh background",
+                "The player background takes a different color in every corner of the cover. Off: blurred cover.",
+                Prefs.BG_MESH, true);
         addSwitch("Audio visualizer",
                 "Bars above the seek bar that dance to the music.", Prefs.VISUALIZER, false);
         final TextView vizValue = addValueRow("Visualizer style",
                 "Bars or line, how strongly it reacts, and which frequencies it shows",
                 I18n.t(Prefs.getInt(this, Prefs.VIZ_STYLE, 0) == 1 ? "Line" : "Bars"));
         ((View) vizValue.getParent()).setOnClickListener(v -> tweakVisualizer(vizValue));
-        addSwitch("Color mesh background",
-                "The player background takes a different color in every corner of the cover. Off: blurred cover.",
-                Prefs.BG_MESH, true);
         final TextView ambientValue = addValueRow("Video ambient speed",
                 "How closely the player colors follow the video. Faster looks more alive but uses more battery.",
                 ambientLabel());
@@ -254,8 +249,9 @@ public class SettingsActivity extends BaseActivity {
                             dialog.dismiss();
                         })
                         .show());
-        addInvertedSwitch("Pitch changes with speed",
-                "On: classic slowed / sped-up sound. Off: original pitch.", Prefs.KEEP_PITCH, true);
+        addSwitch("Most played part",
+                "Shows a small graph above the seek bar of the parts of a song you replay most.",
+                Prefs.HEATMAP, true);
 
         // ----- YouTube -----
         addSection("YouTube");
@@ -905,6 +901,9 @@ public class SettingsActivity extends BaseActivity {
             case "Appearance": return R.drawable.ic_tune;
             case "Library": return R.drawable.ic_music_note;
             case "Playback": return R.drawable.ic_play;
+            case "Audio": return R.drawable.ic_tune;
+            case "Lyrics": return R.drawable.ic_lyrics;
+            case "Player": return R.drawable.ic_music_note;
             case "YouTube": return R.drawable.ic_youtube;
             case "Cache": return R.drawable.ic_download;
             case "Updates": return R.drawable.ic_upload;

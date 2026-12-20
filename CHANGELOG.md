@@ -3,9 +3,19 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
-## 1.58.1
-- Fixed: Arabic lyrics lost parts of letters and the joins between letters while a word was being sung. The word being sung is now drawn whole, with its letters connected, and nothing is cut off at its edges.
-- Fixed: the word being sung could grow over the words next to it. The neighbouring words are now pushed aside a little to make room, and the line stays inside the screen.
+## 1.58.2
+- Improved: small changes to how lyrics are displayed.
+- Improved: Settings are tidier. The long Playback list is split into Playback, Audio, Lyrics and Player. Smooth speed changes is no longer a switch; it is always on.
+- Improved: the Custom color setting only shows when the Custom color style is selected. The crossfade and car cover logs were removed from Settings.
+- Fixed: the VIDEO tag on songs and the YouTube search screen (filter chips, text cursor, selection handles) kept their old colors instead of following the app colors. Checkboxes and radio buttons now follow them too.
+- Fixed: the frosted speed / equalizer panel on the player now fades its blurred background together with the cover when you switch between the cover and the lyrics, instead of changing late or getting stuck blurred or clear.
+- New: tap a word in the line that is playing (or in a line you just tapped) and the song plays from that word. Tapping any other line still starts from the beginning of that line.
+- Fixed: after a seek (tapping a line or moving the seek bar) the lyrics followed the player's old position for a second or two, then jumped to the right place. They now go straight to the new position. The lyrics also no longer bob up and down about twice a second while a line is sung, most of all at speeds other than 1x: they now follow the player's position smoothly instead of in steps.
+- Fixed: tapping lyrics often did nothing. A tap between two lines, or a little above or below a line, now counts for the nearest line, a small wobble of the finger is no longer taken for a scroll, a short tap that the player's own swipe gesture cancels still counts, and a slightly longer press no longer turns into a long-press too early.
+- Fixed: the first word of a row glued to the word after it while it was being sung (for example "Someonesaid"). A word now only grows into the gap that is really free around it.
+- Fixed: lyrics words jumped around and the whole line slid sideways while singing (the 1.58.1 pushing was too strong). Nothing is pushed now: the word being sung only grows as far as the gap around it allows, so it never touches its neighbours and the text stays still.
+- Fixed: letters with marks on top, like the hamza in أ, were cut off at the top when the line above was the one being sung. Every row is now drawn whole, so nothing is clipped and no row is drawn over another.
+- Fixed: Arabic letters lost their joins while a word was being sung. Arabic words now grow as a whole and are never split into parts, and the cut between a word and its neighbours is made in the middle of the space, not through the letters.
 
 ## 1.58.0
 - New: paste a YouTube link in the YouTube Music search box. A playlist link opens the list, a video link plays the song.

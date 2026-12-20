@@ -513,6 +513,50 @@ public final class AmbientTheme {
             t.setSelectedTabIndicatorColor(cur[PRIMARY]);
             t.setTabRippleColor(ColorStateList.valueOf((cur[PRIMARY] & 0x00FFFFFF) | 0x33000000));
         }
+        if (cur != null && v instanceof TextView && "video_pill".equals(v.getTag())) {
+            // the small VIDEO pill: always straight from the live palette
+            TextView t = (TextView) v;
+            if (t.getBackground() instanceof GradientDrawable) {
+                ((GradientDrawable) t.getBackground().mutate()).setColor(cur[5]);
+            }
+            t.setTextColor(cur[6]);
+        }
+        if (cur != null && v instanceof com.google.android.material.chip.Chip) {
+            com.google.android.material.chip.Chip ch = (com.google.android.material.chip.Chip) v;
+            int[][] st = {{android.R.attr.state_checked}, {}};
+            ch.setChipBackgroundColor(new ColorStateList(st, new int[]{cur[5], Color.TRANSPARENT}));
+            ch.setChipStrokeColor(new ColorStateList(st, new int[]{Color.TRANSPARENT, cur[16]}));
+            ch.setTextColor(new ColorStateList(st, new int[]{cur[6], cur[18]}));
+            ch.setRippleColor(ColorStateList.valueOf((cur[PRIMARY] & 0x00FFFFFF) | 0x33000000));
+        }
+        if (cur != null && v instanceof android.widget.CompoundButton
+                && !(v instanceof SwitchCompat) && !(v instanceof com.google.android.material.chip.Chip)
+                && !(v instanceof com.google.android.material.button.MaterialButton)) {
+            android.widget.CompoundButton cb = (android.widget.CompoundButton) v;
+            ColorStateList bt2 = cb.getButtonTintList();
+            if (bt2 != null) {
+                int[][] st = {{android.R.attr.state_checked}, {}};
+                cb.setButtonTintList(new ColorStateList(st, new int[]{cur[PRIMARY], cur[15]}));
+            }
+        }
+        if (cur != null && v instanceof android.widget.EditText) {
+            android.widget.EditText et = (android.widget.EditText) v;
+            et.setHighlightColor((cur[PRIMARY] & 0x00FFFFFF) | 0x55000000);
+            et.setHintTextColor((cur[15] & 0x00FFFFFF) | 0xB0000000);
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                Drawable cd = et.getTextCursorDrawable();
+                if (cd != null) {
+                    cd = cd.mutate();
+                    cd.setTint(cur[PRIMARY]);
+                    et.setTextCursorDrawable(cd);
+                }
+                Drawable h1 = et.getTextSelectHandle(), h2 = et.getTextSelectHandleLeft(),
+                        h3 = et.getTextSelectHandleRight();
+                if (h1 != null) { h1 = h1.mutate(); h1.setTint(cur[PRIMARY]); et.setTextSelectHandle(h1); }
+                if (h2 != null) { h2 = h2.mutate(); h2.setTint(cur[PRIMARY]); et.setTextSelectHandleLeft(h2); }
+                if (h3 != null) { h3 = h3.mutate(); h3.setTint(cur[PRIMARY]); et.setTextSelectHandleRight(h3); }
+            }
+        }
         if (v instanceof BaseProgressIndicator) {
             BaseProgressIndicator<?> p = (BaseProgressIndicator<?>) v;
             int[] ic = p.getIndicatorColor();

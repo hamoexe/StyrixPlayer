@@ -60,16 +60,21 @@ final class FrostPanelDrawable extends Drawable {
         clip.addRoundRect(rf, radius, radius, Path.Direction.CW);
         int save = canvas.save();
         canvas.clipPath(clip);
-        boolean blur = false;
+        // how much of the blurred cover to show: follows the cover's own fade, so the panel changes
+        // together with the cover when lyrics / video open and close
+        float k = 0f;
         if (bmp != null && !bmp.isRecycled() && cover != null && cover.getWidth() > 0 && cover.getHeight() > 0
-                && cover.getVisibility() == View.VISIBLE && cover.getAlpha() > 0.5f) {
-            // the cover's rectangle, seen from the panel's own corner
+                && cover.getVisibility() == View.VISIBLE) {
             dst.set(cover.getLeft() - panel.getLeft(), cover.getTop() - panel.getTop(),
                     cover.getRight() - panel.getLeft(), cover.getBottom() - panel.getTop());
             // only blur the cover when it really sits behind the whole panel (not with lyrics or video on)
-            blur = dst.left <= 0 && dst.top <= 0 && dst.right >= b.width() && dst.bottom >= b.height();
+            if (dst.left <= 0 && dst.top <= 0 && dst.right >= b.width() && dst.bottom >= b.height()) {
+                k = Math.max(0f, Math.min(1f, cover.getAlpha()));
+            }
         }
-        if (blur) {
+        tintPaint.setColor(fallback);
+        canvas.drawRect(rf, tintPaint);
+        if (k > 0f) {
             int bw = bmp.getWidth(), bh = bmp.getHeight();
             float dw = dst.width(), dh = dst.height();
             if (dw >= dh) {                       // centerCrop: wide frame shows the middle band
@@ -79,19 +84,19 @@ final class FrostPanelDrawable extends Drawable {
                 int sw = Math.round(bh * dw / dh);
                 src.set((bw - sw) / 2, 0, (bw - sw) / 2 + sw, bh);
             }
+            bmpPaint.setAlpha(Math.round(255 * k));
             canvas.drawBitmap(bmp, src, dst, bmpPaint);
-            tintPaint.setColor(tint);
-        } else {
-            tintPaint.setColor(fallback);
+            int ta = Math.round(((tint >>> 24) & 0xFF) * k);
+            tintPaint.setColor((tint & 0x00FFFFFF) | (ta << 24));
+            canvas.drawRect(rf, tintPaint);
         }
-        canvas.drawRect(rf, tintPaint);
+        // the cover is fading right now: keep following it frame by frame
+        if (cover != null && cover.getAlpha() > 0.001f && cover.getAlpha() < 0.999f) invalidateSelf();
         canvas.restoreToCount(save);
     }
 
     @Override
-    public void setAlpha(int alpha) {
-        bmpPaint.setAlpha(alpha);
-    }
+    public void setAlpha(int alpha) { }
 
     @Override
     public void setColorFilter(@Nullable ColorFilter colorFilter) {
