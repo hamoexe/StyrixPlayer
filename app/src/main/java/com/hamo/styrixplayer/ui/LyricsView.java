@@ -275,68 +275,161 @@ public class LyricsView extends ViewGroup {
         }
 
         /**
-         * Draws the text (paint already set) inside the rows [clipTop, clipBottom]. Words that are
-         * being sung are drawn a little larger: the whole word swells, and the syllable being sung
-         * swells a bit more inside it. Scaling is about the word's centre on its baseline.
+         * Draws the text (paint already set) inside the rows [clipTop, clipBottom]. The word being
+         * sung swells a little; the words next to it are pushed aside by the extra width so it never
+         * lands on top of them. Swollen words are drawn as whole text runs, not clipped boxes, so
+         * Arabic letters keep their joins and nothing is cut off at the word edges.
          */
         private void swell(Canvas canvas, int w, int clipTop, int clipBottom) {
             int words = 0;
             if (gFirst != null) {
                 for (int k = 0; k < gFirst.length; k++) if (gFirst[k] == k && wGrow[k] > 0.003f) words++;
             }
-            if (words == 0) {
-                canvas.save();
-                canvas.clipRect(0, clipTop, w, clipBottom);
-                layout.draw(canvas);
-                canvas.restore();
-                return;
+            final int H = layout.getHeight();
+            final int rows = layout.getLineCount();
+            final int top = clipTop <= 0 ? -padV : clipTop;     // room for marks above / below the text
+            final int bot = clipBottom >= H ? H + padV : clipBottom;
+            final boolean[] manual = new boolean[rows];
+            boolean any = false;
+            if (words > 0) {
+                for (int k = 0; k < gFirst.length; k++) {
+                    if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
+                    final int s = sStart[k], e = sEnd[gLast[k]];
+                    final int j = layout.getLineForOffset(s);
+                    if (layout.getLineForOffset(Math.max(s, e - 1)) != j) continue;
+                    if (layout.getLineTop(j) < clipTop || layout.getLineBottom(j) > clipBottom) continue;
+                    if (!manual[j] && uniformDir(j)) { manual[j] = true; any = true; }
+                }
             }
-            final float[][] wb = new float[gFirst.length][];
             canvas.save();
-            canvas.clipRect(0, clipTop, w, clipBottom);
-            for (int k = 0; k < gFirst.length; k++) {
-                if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
-                float[] b = box(sStart[k], sEnd[gLast[k]]);
-                if (b == null || b[2] < clipTop || b[3] > clipBottom) continue;
-                wb[k] = b;
-                canvas.clipOutRect(b[0], b[2], b[1], b[3]);
+            canvas.clipRect(0, top, w, bot);
+            if (any) {
+                for (int j = 0; j < rows; j++) {
+                    if (!manual[j]) continue;
+                    canvas.clipOutRect(0, j == 0 ? -padV : layout.getLineTop(j), w,
+                            j == rows - 1 ? H + padV : layout.getLineBottom(j));
+                }
             }
             layout.draw(canvas);
             canvas.restore();
+            if (!any) return;
+            for (int j = 0; j < rows; j++) if (manual[j]) drawRow(canvas, j, w);
+        }
+
+        /** True when every letter of row j runs in the row's own direction (no mixed Arabic / Latin). */
+        private boolean uniformDir(int j) {
+            final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+            final int le = layout.getLineEnd(j);
+            for (int i = layout.getLineStart(j); i < le; i++) {
+                if (Character.isWhitespace(text.charAt(i))) continue;
+                if (layout.isRtlCharAt(i) != rtl) return false;
+            }
+            return true;
+        }
+
+        private float edgeX(int off, int j, int le, boolean rtl, boolean isEnd) {
+            if (isEnd && off >= le) return rtl ? layout.getLineLeft(j) : layout.getLineRight(j);
+            return layout.getPrimaryHorizontal(off);
+        }
+
+        /** Draws row j with its swollen words scaled and everything else pushed out of their way. */
+        private void drawRow(Canvas canvas, int j, int w) {
+            final int ls = layout.getLineStart(j), le = layout.getLineEnd(j);
+            final boolean rtl = layout.getParagraphDirection(j) == Layout.DIR_RIGHT_TO_LEFT;
+            final float base = layout.getLineBaseline(j);
+            // segments: {from, to, scale, left, right, shift, wordIndex (-1 = plain text)}
+            final ArrayList<float[]> seg = new ArrayList<>();
+            int cur = ls;
             for (int k = 0; k < gFirst.length; k++) {
-                final float[] b = wb[k];
-                if (b == null) continue;
-                final float gw = 1f + WORD_GROW * ease(wGrow[k]);
-                final float cx = (b[0] + b[1]) / 2f;
-                // keep the swollen word inside the line: the first / last word of a row would
-                // otherwise grow past the view edge and get its first or last letter cut off
-                final float lo = b[0] - (cx - b[0]) * (gw - 1f), hi = b[1] + (b[1] - cx) * (gw - 1f);
-                final float dx = lo < 0f ? -lo : (hi > w ? w - hi : 0f);
-                canvas.save();
-                canvas.translate(dx, 0f);
-                canvas.scale(gw, gw, cx, b[4]);
-                canvas.clipRect(b[0], b[2], b[1], b[3]);
-                for (int q = k; q <= gLast[k]; q++) {
-                    if (sGrow[q] <= 0.003f) continue;
-                    float[] sb = box(sStart[q], sEnd[q]);
-                    if (sb != null) canvas.clipOutRect(sb[0], sb[2], sb[1], sb[3]);
+                if (gFirst[k] != k || wGrow[k] <= 0.003f) continue;
+                final int s = sStart[k], e = sEnd[gLast[k]];
+                if (s < cur || e > le || layout.getLineForOffset(s) != j) continue;
+                if (layout.getLineForOffset(Math.max(s, e - 1)) != j) continue;
+                if (s > cur) seg.add(new float[]{cur, s, 1f, 0, 0, 0, -1});
+                seg.add(new float[]{s, e, 1f + WORD_GROW * ease(wGrow[k]), 0, 0, 0, k});
+                cur = e;
+            }
+            if (cur < le) seg.add(new float[]{cur, le, 1f, 0, 0, 0, -1});
+            for (float[] g : seg) {
+                final float x0 = edgeX((int) g[0], j, le, rtl, false);
+                final float x1 = edgeX((int) g[1], j, le, rtl, true);
+                g[3] = Math.min(x0, x1);
+                g[4] = Math.max(x0, x1);
+            }
+            float minL = Float.MAX_VALUE, maxR = -Float.MAX_VALUE;
+            for (float[] g : seg) {
+                final float c = (g[3] + g[4]) / 2f;
+                float shift = 0f;
+                for (float[] o : seg) {
+                    if (o == g || o[6] < 0) continue;
+                    final float half = (o[2] - 1f) * (o[4] - o[3]) / 2f;
+                    shift += c > (o[3] + o[4]) / 2f ? half : -half;
                 }
-                layout.draw(canvas);
+                g[5] = shift;
+                final float grow = g[6] >= 0 ? (g[2] - 1f) * (g[4] - g[3]) / 2f : 0f;
+                if (g[6] >= 0 || g[4] - g[3] > 2f) {
+                    minL = Math.min(minL, g[3] + shift - grow);
+                    maxR = Math.max(maxR, g[4] + shift + grow);
+                }
+            }
+            float dx = 0f;
+            if (maxR - minL <= w) dx = minL < 0f ? -minL : (maxR > w ? w - maxR : 0f);
+            for (float[] g : seg) {
+                final int a = (int) g[0], b = (int) g[1];
+                canvas.save();
+                canvas.translate(g[5] + dx, 0f);
+                if (g[6] < 0) {
+                    canvas.drawTextRun(text, a, b, ls, le, g[3], base, rtl, paint);
+                } else {
+                    drawWord(canvas, (int) g[6], g[2], g[3], g[4], ls, le, j, rtl, base);
+                }
                 canvas.restore();
-                for (int q = k; q <= gLast[k]; q++) {
-                    if (sGrow[q] <= 0.003f) continue;
-                    float[] sb = box(sStart[q], sEnd[q]);
-                    if (sb == null) continue;
-                    final float gs = 1f + SYL_GROW * ease(sGrow[q]);
+            }
+        }
+
+        private void drawWord(Canvas canvas, int k, float gw, float l, float r,
+                              int ls, int le, int j, boolean rtl, float base) {
+            final int s = sStart[k], e = sEnd[gLast[k]];
+            canvas.save();
+            canvas.scale(gw, gw, (l + r) / 2f, base);
+            boolean syl = false;
+            if (!rtl && gLast[k] > k) {      // joined Arabic letters are never scaled one by one
+                for (int q = k; q <= gLast[k]; q++) if (sGrow[q] > 0.003f) syl = true;
+            }
+            if (!syl) {
+                canvas.drawTextRun(text, s, e, ls, le, l, base, rtl, paint);
+            } else {
+                final int n = gLast[k] - k + 1;
+                final int[] from = new int[n], to = new int[n];
+                final float[] sl = new float[n], sr = new float[n], sc = new float[n];
+                for (int i = 0; i < n; i++) {
+                    final int q = k + i;
+                    from[i] = sStart[q];
+                    to[i] = q < gLast[k] ? sStart[q + 1] : e;
+                    final float x0 = layout.getPrimaryHorizontal(from[i]);
+                    final float x1 = (to[i] < le && layout.getLineForOffset(to[i]) == j)
+                            ? layout.getPrimaryHorizontal(to[i]) : r;
+                    sl[i] = Math.min(x0, x1);
+                    sr[i] = Math.max(x0, x1);
+                    sc[i] = 1f + SYL_GROW * ease(sGrow[q]);
+                }
+                for (int i = 0; i < n; i++) {
+                    if (to[i] <= from[i]) continue;
+                    final float c = (sl[i] + sr[i]) / 2f;
+                    float shift = 0f;
+                    for (int o = 0; o < n; o++) {
+                        if (o == i) continue;
+                        final float half = (sc[o] - 1f) * (sr[o] - sl[o]) / 2f;
+                        shift += c > (sl[o] + sr[o]) / 2f ? half : -half;
+                    }
                     canvas.save();
-                    canvas.translate(dx, 0f);
-                    canvas.scale(gw, gw, cx, b[4]);
-                    canvas.scale(gs, gs, (sb[0] + sb[1]) / 2f, sb[4]);
-                    canvas.clipRect(sb[0], sb[2], sb[1], sb[3]);
-                    layout.draw(canvas);
+                    canvas.translate(shift, 0f);
+                    canvas.scale(sc[i], sc[i], c, base);
+                    canvas.drawTextRun(text, from[i], to[i], ls, le, sl[i], base, rtl, paint);
                     canvas.restore();
                 }
             }
+            canvas.restore();
         }
 
         private void partial(Canvas canvas) {
