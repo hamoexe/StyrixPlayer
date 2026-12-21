@@ -68,6 +68,13 @@ public class LyricsView extends ViewGroup {
     private static final long LEAD_MS = 150;        // show a line a hair early, feels tighter
     private static final long RESUME_MS = 3500;     // after browsing, snap back to the song
     private static final float TEXT_SP = 26f;
+    /**
+     * Backing lines keep their room the whole time (dim until they are sung, like any other line), so nothing
+     * moves when one starts or ends. When false, the room opens only while the line is sung: the lines below
+     * then slide down and up again around every backing line.
+     */
+    private static final boolean BG_SLOTS_ALWAYS_OPEN = true;
+    private static final float BG_CLOSE_DELAY_MS = 260f;   // a backing line fades this long before its room closes
     private static final long GAP_MIN_MS = 3000;     // silence at least this long gets the blur + dots
     private static final long GAP_DELAY_MS = 600;    // ...starting this long after the last word
     private static final float BLUR_STEP = 1.5f;   // px per blur level: fewer steps = fewer re-renders
@@ -523,6 +530,7 @@ public class LyricsView extends ViewGroup {
      * Backing lines take no room until their time: ex = how open (0..1) the slot under the main line is,
      * slotH = full height of that slot, dtop = where each line sits right now (moves as slots open/close).
      */
+    private float[] closeT = new float[0];    // ms a backing slot has been closing (it fades first, then gives its room back)
     private float[] ex = new float[0], slotH = new float[0], dtop = new float[0];
     private float dynContent;
     private float[] ls = new float[0];       // each line's own scroll (cascade)
@@ -706,6 +714,7 @@ public class LyricsView extends ViewGroup {
         rtl = new boolean[0];
         tops = new int[0];
         ex = new float[0];
+        closeT = new float[0];
         slotH = new float[0];
         dtop = new float[0];
         blurLevel = new int[0];
@@ -726,6 +735,7 @@ public class LyricsView extends ViewGroup {
         rtl = new boolean[n];
         tops = new int[n];
         ex = new float[n];
+        closeT = new float[n];
         slotH = new float[n];
         dtop = new float[n];
         blurLevel = new int[n];
@@ -1336,12 +1346,17 @@ public class LyricsView extends ViewGroup {
             // a backing slot opens while its line is sung (or while browsing), and takes no room otherwise
             if (isCollapsible(i)) {
                 final int lastInStack = i + stackSize[i] - 1;
-                final boolean on = !synced || userMode
+                final boolean on = BG_SLOTS_ALWAYS_OPEN || !synced || userMode
                         || (stackSize[i] >= 2 ? idx >= i && idx < i + stackSize[i] : idx == i)
                         // the next main line may start while this backing line is still being sung:
                         // its slot stays open until it is over
                         || (idx > lastInStack && stillSung(lastInStack, pos));
-                final float tgt = on ? 1f : 0f;
+                // a closing backing line fades out first and only then gives its room back; closing the
+                // room at once pulled the next line up into the text that was still fading
+                if (on || snap) closeT[i] = 0f;
+                else closeT[i] = Math.min(closeT[i] + dt, 5000f);
+                if (closeT[i] > 0f && closeT[i] < BG_CLOSE_DELAY_MS) animating = true;
+                final float tgt = on || (closeT[i] > 0f && closeT[i] < BG_CLOSE_DELAY_MS) ? 1f : 0f;
                 ex[i] += (tgt - ex[i]) * (snap ? 1f : 1f - (float) Math.exp(-dt / 150f));
                 if (Math.abs(tgt - ex[i]) > 0.003f) animating = true;
                 else ex[i] = tgt;
@@ -1405,6 +1420,7 @@ public class LyricsView extends ViewGroup {
             }
             if (bg[i] && parentOf[i] >= 0 && !hiddenBg[i]) {
                 tA = Math.min(tA, ex[stackHead[i]]);     // fades in as its slot opens
+                if (closeT[stackHead[i]] > 0f) tA = 0f;  // and fades out before the slot closes
             }
             if (gapV > 0.001f) {              // long gap: soften and blur everything
                 tA *= 1f - 0.35f * gapV;
@@ -1412,7 +1428,8 @@ public class LyricsView extends ViewGroup {
             }
             final boolean rawOff = rawTop > h + margin || rawTop + v.getHeight() < -margin;
             final float kk = rawOff ? 1f : k;   // off-screen lines just jump to their target
-            curA[i] += (tA - curA[i]) * kk;
+            final boolean bgClosing = bg[i] && parentOf[i] >= 0 && closeT[stackHead[i]] > 0f;
+            curA[i] += (tA - curA[i]) * (bgClosing && !rawOff ? 1f - (float) Math.exp(-dt / 70f) : kk);
             curS[i] += (tS - curS[i]) * kk;
             curB[i] += (tB - curB[i]) * kk;
             if (!rawOff && (Math.abs(tA - curA[i]) > 0.004f || Math.abs(tS - curS[i]) > 0.002f
