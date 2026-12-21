@@ -65,11 +65,17 @@ The whole app repaints itself from the cover that is playing.
 ## Features
 
 ### 🎵 Playback
-- Local library with songs, albums, artists, playlists and favorites, in tabs
+- Local library with songs, albums, artists, folders, playlists and favorites
+- Smart playlists that fill themselves: most played, played this week, recently added, never played, forgotten favorites
+- Pick several songs at once for play next, queue, favorites, playlists, share or delete
+- Import playlists from `.m3u` / `.m3u8` files and export yours
 - Gapless playback and crossfade between songs (crossfade can be turned off)
 - Volume normalization, so loud and quiet songs play at the same level
 - Skip silence, to cut quiet gaps inside tracks
-- YouTube Music: search, stream and queue, with a signed-in account
+- "No interruptions" mode: notifications and other apps can't pause or lower the music (it still pauses for calls and when your headphones come out)
+- Resume where you left off, and a speed remembered per song
+- YouTube Music: search, artist pages, stream and queue, with a signed-in account
+- Paste a YouTube link to open a playlist or play a song, save playlists (link only or all songs), and open YouTube links straight in the app
 - Speed and pitch control, sleep timer, shuffle and repeat
 - Music cache so streamed songs replay instantly, even offline
 - Video mode for streamed songs: the video runs edge to edge on top, with the lyrics (or the cover) below
@@ -78,6 +84,7 @@ The whole app repaints itself from the cover that is playing.
 - 10-band parametric equalizer with a draggable curve, preamp, built-in presets and your own saved profiles
 - Remembers a profile per output: Bluetooth headphones, wired, USB or the phone speaker switch automatically
 - Bass boost and reverb
+- Audio visualizer above the seek bar: bars or a smooth line, in sync with what you hear
 
 ### 🚗 Everywhere you listen
 - **Android Auto**: browse favorites, playlists, albums, artists and all songs, with covers, queue and voice search
@@ -86,8 +93,11 @@ The whole app repaints itself from the cover that is playing.
 - Headset buttons: double press, triple press and hold can do next, previous, favorite, shuffle, repeat or jump 15 seconds
 
 ### 🎤 Lyrics
-- Synced lyrics from LyricsPlus, BiniLyrics and LRCLIB, picked automatically or chosen by you
-- Word-by-word highlighting that glides with the singer, plus a per-song timing offset
+- Synced lyrics from LyricsPlus, BiniLyrics, KuGou, QQ Music, NetEase, LRCLIB and our own Styrics service, picked automatically or chosen by you
+- `.lrc` / `.txt` files next to your songs are used first
+- Word-by-word highlighting that glides with the singer, backing vocals, a per-song timing offset
+- Tap a line to jump there, or tap a word to play from that word
+- A lyrics editor with word timing, splitting words into parts and fixing bunched lines
 
 ### 🎨 Ambient look
 - The background is a smooth color mesh taken from the cover, or live from the video as it plays
@@ -100,11 +110,14 @@ The whole app repaints itself from the cover that is playing.
 - Listening stats: time listened, plays, a 14-day chart, and top songs, artists and albums by week, month, year or all time. Everything stays on your phone, and you can turn it off or clear it
 
 ### ⬇️ Downloads and tags
+- **Video to audio**: turn a video into a song with its own title, cover and a part you pick
 - Download YouTube **audio** to `Music/StyrixPlayer` with the cover and tags written into the file
 - Download YouTube **video** to `Movies/StyrixPlayer`, with a choice of quality (up to 1080p)
 - One download queue, a progress ring on the download button, and a notification that keeps up
 - Songs already on your phone are played from the file and never looked up online
 - Tag editor with online lookup (iTunes and Deezer) and cover picking
+- Back up and restore your playlists, likes, saved lyrics, settings and YouTube login
+- Share a song, a YouTube playlist or one of your own playlists as a YouTube link
 
 ### 🌍 Everything else
 - Arabic, Kurdish (Sorani) and Turkish, with right-to-left layout
@@ -138,10 +151,9 @@ Release builds are signed with a private key that is not part of this repository
 
 The in-app updater reads the newest release of this repository. To ship a version:
 
-1. Bump `VERSION_NAME` and `VERSION_CODE` in `AppInfo.java` (`app/build.gradle` reads them from there).
+1. Bump `VERSION_NAME` and `VERSION_CODE` in `AppInfo.java` **and** `versionName` / `versionCode` in `app/build.gradle`. They must match, or the release build stops with an error.
 2. Add an entry to [CHANGELOG.md](CHANGELOG.md).
-3. Build and sign the APK.
-4. Publish a GitHub release tagged `vX.Y.Z` with the APK attached, and paste the changelog entry into the notes. Users see it in the update dialog.
+3. Push a tag `vX.Y.Z`. GitHub Actions builds and signs the APK and publishes the release, using the changelog entry as the notes. Users see it in the update dialog.
 
 </details>
 
