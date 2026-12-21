@@ -3,6 +3,10 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.58.3
+- Fixed: when a line with a backing vocal ends (for example "It's over, it's over, oh, yeah" and the line in brackets under it), the next line no longer slides up into the backing text while it is still fading. The backing line fades out first, then gives its room back.
+- Improved: Styrics can now give other people their own publish key. When one of them sends lyrics from the editor, the app says "Sent for review": Styrics serves those lyrics only after the owner has checked and approved them.
+
 ## 1.58.2
 - Improved: small changes to how lyrics are displayed.
 - Improved: Settings are tidier. The long Playback list is split into Playback, Audio, Lyrics and Player. Smooth speed changes is no longer a switch; it is always on.
