@@ -327,6 +327,8 @@ public class LyricsEditorActivity extends BaseActivity {
                 if (isDestroyed()) return;
                 if (err == null) {
                     Toast.makeText(this, "Published. Styrics will now serve these lyrics for this song", Toast.LENGTH_LONG).show();
+                } else if (err.equals(com.hamo.styrixplayer.lyrics.StyricsPublisher.PENDING)) {
+                    Toast.makeText(this, "Sent for review. Styrics serves these lyrics after they have been checked", Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, "Not published: " + err, Toast.LENGTH_LONG).show();
                 }

@@ -17,13 +17,17 @@ public final class StyricsPublisher {
     public static final String KEY_PREF = "styrics_key";
     private static final String URL = "https://styrics.pages.dev/api/publish";
 
+    /** Returned when the lyrics were received and now wait for the owner's approval. */
+    public static final String PENDING = "pending";
+
     private StyricsPublisher() {}
 
     /**
      * @param synced line-timed text (no word stamps), or null
      * @param word   enhanced LRC with word stamps, or null
      * @param plain  untimed text, or null
-     * @return null when published, otherwise a short reason to show the user
+     * @return null when published, {@link #PENDING} when the server kept it for review (a contributor key),
+     *         otherwise a short reason to show the user
      */
     @Nullable
     public static String publish(String key, String title, String artist, @Nullable String album,
@@ -55,7 +59,9 @@ public final class StyricsPublisher {
             }
             int code = c.getResponseCode();
             if (code == 201 || code == 200) return null;
+            if (code == 202) return PENDING;
             if (code == 401) return "Wrong publish key";
+            if (code == 403) return "This key can't do that";
             if (code == 503) return "Publishing is not set up on the server";
             String msg = "";
             try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
