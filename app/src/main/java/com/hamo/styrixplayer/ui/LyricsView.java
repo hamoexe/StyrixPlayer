@@ -1425,7 +1425,7 @@ public class LyricsView extends ViewGroup {
                 // A line is also "current" while its last words are still being sung after the next
                 // line has started (overlapping lines): it keeps sweeping instead of snapping to full.
                 final boolean cur = synced && (i == idx
-                        || (i < idx && i >= idx - 2 && pos - offsetMs < lineEnd(i)));
+                        || (i < idx && i >= idx - 2 && pos - offsetMs < sweepEnd(i)));
                 final float tU = cur ? UNSUNG_ALPHA : 1f;
                 curU[i] += (tU - curU[i]) * kk;
                 if (Math.abs(tU - curU[i]) > 0.004f) animating = true;
@@ -1584,6 +1584,20 @@ public class LyricsView extends ViewGroup {
     }
 
     /** When the last word of line i is over (or a guess for lines without word timing). */
+    /**
+     * When line i's word sweep is really over. A last word can be stamped with almost no length;
+     * smoothTimes() gives it time to sweep, so a line that overlaps the next one has to stay live
+     * that long too, or the word lights up all at once.
+     */
+    private long sweepEnd(int i) {
+        long end = lineEnd(i);
+        final long[] et = i < eff.length ? eff[i] : null;
+        if (et != null) {
+            for (int k = 0; k + 1 < et.length; k += 2) end = Math.max(end, et[k] + et[k + 1]);
+        }
+        return end;
+    }
+
     private long lineEnd(int i) {
         LrcParser.Line l = lines.get(i);
         if (l.text.isEmpty()) return l.timeMs;
