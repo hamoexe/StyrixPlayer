@@ -43,6 +43,7 @@ public final class YtMusicApi {
     private static final String PLAYLISTS_FILTER = "EgWKAQIoAWoMEA4QChADEAQQCRAF";
     private static final int MAX_PAGES = 150;
     private static final int STATION_PAGES = 4;
+    private static final int HOME_PAGES = 4;
     private static final String RADIO_PREFIX = "radio:";
     private static final Pattern DURATION = Pattern.compile("^\\d{1,2}(:\\d{2}){1,2}$");
     private static final Pattern THUMB_SIZE = Pattern.compile("=w\\d+-h\\d+");
@@ -52,7 +53,53 @@ public final class YtMusicApi {
     // ---------- public calls ----------
 
     public static List<YtItem> home(Context c) throws IOException {
-        return dedupe(parseAll(browse(c, "FEmusic_home", null)));
+        // keep YouTube's own shelves and their titles, and follow a few pages of them
+        final List<YtItem> out = new ArrayList<>();
+        final Set<String> titles = new HashSet<>();
+        JSONObject res = browse(c, "FEmusic_home", null);
+        for (int page = 0; page < HOME_PAGES; page++) {
+            final List<Object[]> shelves = new ArrayList<>();
+            findSections(res, shelves);
+            for (Object[] shelf : shelves) {
+                final List<YtItem> got = dedupe(parseAll((JSONObject) shelf[1]));
+                final String title = (String) shelf[0];
+                if (got.isEmpty() || (!title.isEmpty() && !titles.add(title))) continue;
+                if (!title.isEmpty()) out.add(YtItem.header(title));
+                out.addAll(got);
+            }
+            final String token = findToken(sectionList(res));
+            if (token == null) break;
+            try {
+                res = browse(c, null, token);
+            } catch (IOException e) {
+                break;   // what is already loaded is still worth showing
+            }
+        }
+        return out.isEmpty() ? dedupe(parseAll(res)) : out;
+    }
+
+    /** Just the "more shelves" link of the page itself, without the links inside single shelves. */
+    @Nullable
+    private static Object sectionList(@Nullable Object node) {
+        if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            for (String key : new String[]{"sectionListRenderer", "sectionListContinuation"}) {
+                JSONObject list = o.optJSONObject(key);
+                if (list != null) return list.opt("continuations");
+            }
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                Object r = sectionList(o.opt(it.next()));
+                if (r != null) return r;
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) {
+                Object r = sectionList(a.opt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
 
     public static List<YtItem> liked(Context c) throws IOException {
