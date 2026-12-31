@@ -3,6 +3,9 @@
 Newest first. One entry per release you tag on GitHub (not one per build).
 Copy the entry into the release notes: the in-app updater shows that text.
 
+## 1.59.0
+- Improved: the YouTube Home tab keeps YouTube Music's own section titles and loads more of them, instead of one long list.
+
 ## 1.58.3
 - Fixed: the last word of a line could light up all at once, instead of filling, when a backing vocal overlapped it.
 - Improved: Styrics can now give other people their own publish key. When one of them sends lyrics from the editor, the app says "Sent for review": Styrics serves those lyrics only after the owner has checked and approved them.
