@@ -211,6 +211,7 @@ public final class AudioDownloader {
                                    java.util.concurrent.atomic.AtomicBoolean cancel) throws IOException {
         long total = info.contentLength;
         long pos = 0;
+        int refused = 0;
         byte[] buf = new byte[64 * 1024];
         while (total < 0 || pos < total) {
             if (cancel.get()) throw new Cancelled();
@@ -223,6 +224,17 @@ public final class AudioDownloader {
                 c.setRequestProperty("Range", "bytes=" + pos + "-" + end);
                 int code = c.getResponseCode();
                 if (code == 416 && pos > 0 && total < 0) break; // asked past the end: finished
+                if (code == 403 && refused++ < 3) { // the link stopped working: ask YouTube for a new one
+                    YouTubeResolver.Info fresh = YouTubeResolver.resolve(info.videoId);
+                    // resuming is only safe when the new link is the very same file
+                    boolean same = total > 0 && fresh.contentLength == total
+                            && fresh.mime.equals(info.mime);
+                    if (same || (pos == 0 && fresh.mime.equals(info.mime))) {
+                        info.streamUrl = fresh.streamUrl;
+                        info.contentLength = total = fresh.contentLength;
+                        continue;
+                    }
+                }
                 if (code != 200 && code != 206) throw new IOException("Download refused (HTTP " + code + ")");
                 long got = 0;
                 try (InputStream in = c.getInputStream()) {

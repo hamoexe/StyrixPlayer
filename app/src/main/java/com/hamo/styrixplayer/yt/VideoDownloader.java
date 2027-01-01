@@ -177,7 +177,7 @@ public final class VideoDownloader {
                 Target t = create(app, name, plan.title);
                 boolean ok = false;
                 try (OutputStream out = open(app, t)) {
-                    copyUrl(opt.videoUrl, opt.videoBytes, out, 0, opt.videoBytes, progress, cancel);
+                    copyUrl(plan.videoId, opt, false, out, 0, opt.videoBytes, progress, cancel);
                     ok = true;
                 } finally {
                     if (!ok) discard(app, t);
@@ -187,10 +187,10 @@ public final class VideoDownloader {
             }
             long total = opt.totalBytes();
             try (OutputStream out = new FileOutputStream(v)) {
-                copyUrl(opt.videoUrl, opt.videoBytes, out, 0, total, progress, cancel);
+                copyUrl(plan.videoId, opt, false, out, 0, total, progress, cancel);
             }
             try (OutputStream out = new FileOutputStream(a)) {
-                copyUrl(opt.audioUrl, opt.audioBytes, out, Math.max(opt.videoBytes, 0), total, progress, cancel);
+                copyUrl(plan.videoId, opt, true, out, Math.max(opt.videoBytes, 0), total, progress, cancel);
             }
             progress.onMerging();
             mux(v, a, joined, cancel);
@@ -265,9 +265,13 @@ public final class VideoDownloader {
         }
     }
 
-    private static void copyUrl(String url, long total, OutputStream out, long base, long grand,
-                                Progress progress, AtomicBoolean cancel) throws IOException {
+    private static void copyUrl(String videoId, Option opt, boolean sound, OutputStream out,
+                                long base, long grand, Progress progress,
+                                AtomicBoolean cancel) throws IOException {
+        String url = sound ? opt.audioUrl : opt.videoUrl;
+        long total = sound ? opt.audioBytes : opt.videoBytes;
         long pos = 0;
+        int refused = 0;
         byte[] buf = new byte[64 * 1024];
         while (total < 0 || pos < total) {
             if (cancel.get()) throw new AudioDownloader.Cancelled();
@@ -280,6 +284,13 @@ public final class VideoDownloader {
                 c.setRequestProperty("Range", "bytes=" + pos + "-" + end);
                 int code = c.getResponseCode();
                 if (code == 416 && pos > 0 && total < 0) break;
+                if (code == 403 && refused++ < 3) { // the link stopped working: ask YouTube for a new one
+                    String fresh = freshUrl(videoId, opt, sound, total, pos);
+                    if (fresh != null) {
+                        url = fresh;
+                        continue;
+                    }
+                }
                 if (code != 200 && code != 206) throw new IOException("Download refused (HTTP " + code + ")");
                 long got = 0;
                 try (InputStream in = c.getInputStream()) {
@@ -299,6 +310,18 @@ public final class VideoDownloader {
             }
         }
         if (total > 0 && pos < total) throw new IOException("Download ended early");
+    }
+
+    /** A new link to the same file, or null when YouTube no longer offers exactly that one. */
+    private static String freshUrl(String videoId, Option opt, boolean sound, long total,
+                                   long pos) throws IOException {
+        for (Option o : plan(videoId).options) {
+            if (o.height != opt.height || o.merge() != opt.merge()) continue;
+            String url = sound ? o.audioUrl : o.videoUrl;
+            long size = sound ? o.audioBytes : o.videoBytes;
+            if (size == total && (total > 0 || pos == 0)) return url;
+        }
+        return null;
     }
 
     // ---------- joining picture and sound ----------
