@@ -20,7 +20,7 @@ import java.util.zip.GZIPInputStream;
 public final class NpDownloader extends Downloader {
 
     public static final String UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0";
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0";
 
     @Override
     public Response execute(Request request) throws IOException, ReCaptchaException {
